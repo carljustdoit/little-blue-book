@@ -11,7 +11,7 @@
 // Tools are read-only: no liking, commenting or posting. Collection is
 // throttled (default 1.5-3.5s random between notes, like the extension).
 
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -685,6 +685,277 @@ async function saveNotesToBeav(entries) {
 }
 
 // ---------------------------------------------------------------------------
+// Backend API mode: delegate to the `xhs` CLI (xiaohongshu-cli) read-only
+// commands. Safety rails vs. the upstream defaults:
+//  - Only QR-login saved cookies (~/.xiaohongshu-cli/cookies.json, written
+//    by `xhs login --qrcode`) are used. When they are missing/stale we fail
+//    the call locally instead of letting the CLI extract cookies from the
+//    daily browser (which pops a macOS Keychain prompt for Chrome Safe
+//    Storage).
+//  - Every invocation passes `--cookie-source beav-none`, an unknown
+//    browser name that makes any extraction attempt fail closed, including
+//    the CLI's session-expired force-refresh retry.
+//  - Only read commands are ever called: search, read, comments, hot,
+//    user-posts, status. No like/favorite/comment/post/delete surfaces.
+// ---------------------------------------------------------------------------
+
+const BACKEND_MODE = String(process.env.BEAV_XHS_MCP_BACKEND || 'auto').toLowerCase();
+
+function findXhsCli() {
+  if (process.env.BEAV_XHS_MCP_CLI) return process.env.BEAV_XHS_MCP_CLI;
+  const home = os.homedir();
+  const candidates = [
+    path.join(home, '.local/bin/xhs'),
+    '/opt/homebrew/bin/xhs',
+    '/usr/local/bin/xhs',
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch {}
+  }
+  return 'xhs';
+}
+
+function xhsCookiesPath() {
+  return path.join(os.homedir(), '.xiaohongshu-cli', 'cookies.json');
+}
+
+function savedCookieState() {
+  const cookiePath = xhsCookiesPath();
+  try {
+    const raw = JSON.parse(fs.readFileSync(cookiePath, 'utf8'));
+    const savedAt = Number(raw.saved_at || 0);
+    const ageMs = savedAt > 0 ? Date.now() - savedAt * 1000 : Number.POSITIVE_INFINITY;
+    return {
+      path: cookiePath,
+      exists: true,
+      hasA1: Boolean(raw.a1),
+      savedAt: savedAt > 0 ? new Date(savedAt * 1000).toISOString() : '',
+      fresh: ageMs < 7 * 24 * 3600 * 1000,
+    };
+  } catch {
+    return { path: cookiePath, exists: false, hasA1: false, savedAt: '', fresh: false };
+  }
+}
+
+function backendAvailable() {
+  return BACKEND_MODE !== 'browser';
+}
+
+function execFileAsync(file, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { maxBuffer: 16 * 1024 * 1024, timeout: 120_000, ...options }, (error, stdout, stderr) => {
+      if (error && !stdout) {
+        reject(new Error(`${file} failed: ${String(stderr || error.message).slice(0, 500)}`));
+        return;
+      }
+      resolve({ stdout: String(stdout || ''), stderr: String(stderr || '') });
+    });
+  });
+}
+
+async function runXhsCli(args) {
+  const state = savedCookieState();
+  if (!state.exists || !state.hasA1) {
+    throw new Error(
+      'Backend not logged in: run `xhs login --qrcode` once and scan with the Xiaohongshu app. '
+      + 'Do not run bare `xhs login`/`xhs status` before that — they extract cookies from your daily browser (macOS Keychain prompt).',
+    );
+  }
+  if (!state.fresh) {
+    throw new Error(
+      'Saved XHS cookies are stale (>7 days): re-run `xhs login --qrcode` to refresh. '
+      + 'Browser-cookie extraction is disabled by design in this MCP.',
+    );
+  }
+  const cli = findXhsCli();
+  const { stdout, stderr } = await execFileAsync(cli, ['--cookie-source', 'beav-none', ...args, '--json']);
+  let envelope;
+  try {
+    envelope = JSON.parse(stdout);
+  } catch {
+    throw new Error(`xhs ${args[0]} returned non-JSON output: ${String(stderr || stdout).slice(0, 300)}`);
+  }
+  if (!envelope || envelope.ok === false) {
+    const code = envelope?.error?.code || 'api_error';
+    const message = envelope?.error?.message || 'unknown error';
+    throw new Error(`xhs ${args[0]} failed [${code}]: ${message}`);
+  }
+  return envelope.data;
+}
+
+function parseCount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value) : 0;
+  const cleaned = String(value || '').trim().replace(/[\s,]/g, '').replace(/[^0-9.万亿]/g, '');
+  if (!cleaned) return 0;
+  if (cleaned.includes('亿')) {
+    const n = parseFloat(cleaned.replace('亿', ''));
+    return Number.isNaN(n) ? 0 : Math.round(n * 100000000);
+  }
+  if (cleaned.includes('万')) {
+    const n = parseFloat(cleaned.replace('万', ''));
+    return Number.isNaN(n) ? 0 : Math.round(n * 10000);
+  }
+  const n = parseFloat(cleaned);
+  return Number.isNaN(n) ? 0 : Math.round(n);
+}
+
+function canonicalNoteUrl(noteId, xsecToken) {
+  const base = `https://www.xiaohongshu.com/explore/${noteId}`;
+  return xsecToken ? `${base}?xsec_token=${encodeURIComponent(xsecToken)}&xsec_source=pc_search` : base;
+}
+
+function summarizeApiItem(item) {
+  const card = item?.note_card && typeof item.note_card === 'object' ? item.note_card : item || {};
+  const user = card.user || {};
+  const interact = card.interact_info || {};
+  const noteId = String(item?.id || card.note_id || '').trim();
+  const xsecToken = String(item?.xsec_token || card.xsec_token || '').trim();
+  return {
+    noteId,
+    xsecToken,
+    url: noteId ? canonicalNoteUrl(noteId, xsecToken) : '',
+    title: String(card.title || card.display_title || '').trim(),
+    author: String(user.nickname || '').trim(),
+    authorId: String(user.user_id || user.userid || '').trim(),
+    likes: parseCount(interact.liked_count),
+    collects: parseCount(interact.collected_count),
+    comments: parseCount(interact.comment_count),
+    noteType: card.type === 'video' ? 'video' : 'image',
+  };
+}
+
+function summarizeApiItems(data) {
+  const items = Array.isArray(data?.items) ? data.items : [];
+  return items.map(summarizeApiItem).filter((item) => item.noteId);
+}
+
+function normalizeApiNoteDetail(data) {
+  const card = Array.isArray(data?.items) ? data.items[0]?.note_card : null;
+  if (!card || typeof card !== 'object') throw new Error('note detail missing in API response');
+  const user = card.user || {};
+  const interact = card.interact_info || {};
+  const images = [];
+  const seen = new Set();
+  for (const img of Array.isArray(card.image_list) ? card.image_list : []) {
+    const url = String(img.urlDefault || img.urlPre || img.url || '').trim();
+    if (url && !seen.has(url)) {
+      seen.add(url);
+      images.push(url);
+    }
+  }
+  let videoUrl = '';
+  const stream = card.video?.media?.stream || {};
+  for (const key of ['h264', 'h265']) {
+    const list = Array.isArray(stream[key]) ? stream[key] : [];
+    if (list[0]?.masterUrl) {
+      videoUrl = String(list[0].masterUrl);
+      break;
+    }
+  }
+  if (!videoUrl) videoUrl = String(card.video?.media?.masterUrl || card.video?.url || '');
+  const publishedMs = Number(card.time || card.last_update_time || 0);
+  return {
+    noteId: String(card.note_id || card.id || '').trim(),
+    noteType: card.type === 'video' || videoUrl ? 'video' : 'image',
+    title: String(card.title || '').trim(),
+    text: String(card.desc || '').trim(),
+    author: String(user.nickname || '').trim(),
+    authorId: String(user.user_id || user.userid || '').trim(),
+    authorProfileUrl: user.user_id ? `https://www.xiaohongshu.com/user/profile/${user.user_id}` : '',
+    tags: (Array.isArray(card.tag_list) ? card.tag_list : []).map((t) => String(t?.name || '')).filter(Boolean),
+    images: images.slice(0, 9),
+    coverUrl: images[0] || '',
+    videoUrl: card.type === 'video' ? videoUrl : '',
+    stats: {
+      likes: parseCount(interact.liked_count),
+      collects: parseCount(interact.collected_count),
+      comments: parseCount(interact.comment_count) || null,
+      shares: parseCount(interact.share_count),
+    },
+    publishedAt: publishedMs > 0 ? new Date(publishedMs > 1e12 ? publishedMs : publishedMs * 1000).toISOString() : '',
+    source: '',
+  };
+}
+
+function normalizeApiComments(data) {
+  const list = Array.isArray(data?.comments) ? data.comments : [];
+  return list.map((c) => {
+    const user = c.user_info || c.user || {};
+    const createdMs = Number(c.create_time || 0);
+    return {
+      id: String(c.id || ''),
+      parentId: '',
+      author: String(user.nickname || '').trim(),
+      authorId: String(user.user_id || user.userid || '').trim(),
+      text: String(c.content || '').trim(),
+      likes: parseCount(c.like_count),
+      replies: parseCount(c.sub_comment_count),
+      createdAt: createdMs > 0 ? new Date(createdMs > 1e12 ? createdMs : createdMs * 1000).toISOString() : '',
+    };
+  });
+}
+
+async function backendSearch({ keyword, limit, sort = 'general', noteType = 'all' }) {
+  const collected = [];
+  const seen = new Set();
+  let page = 1;
+  while (collected.length < limit && page <= 10) {
+    const data = await runXhsCli([
+      'search', keyword,
+      '--sort', sort,
+      '--type', noteType,
+      '--page', String(page),
+    ]);
+    const items = summarizeApiItems(data);
+    for (const item of items) {
+      if (!seen.has(item.noteId)) {
+        seen.add(item.noteId);
+        collected.push(item);
+      }
+    }
+    if (!data?.has_more || items.length === 0) break;
+    page += 1;
+    if (collected.length < limit) await sleep(randomIntervalMs());
+  }
+  return collected.slice(0, limit);
+}
+
+async function backendGetNote(urlOrId, { includeComments = true, commentLimit = 50 } = {}) {
+  const detail = await runXhsCli(['read', urlOrId]);
+  const note = normalizeApiNoteDetail(detail);
+  note.source = urlOrId.startsWith('http') ? urlOrId : canonicalNoteUrl(note.noteId, '');
+  let comments = [];
+  if (includeComments) {
+    const commentData = await runXhsCli(['comments', urlOrId, '--all']);
+    comments = normalizeApiComments(commentData).slice(0, clampLimit(commentLimit, 50));
+  }
+  return { note, comments, commentsSource: 'backend-api' };
+}
+
+async function backendCollectSummaries(summaries, { includeComments = false, commentLimit = 50, saveToBeav = false } = {}) {
+  const notes = [];
+  const errors = [];
+  for (let index = 0; index < summaries.length; index += 1) {
+    const item = summaries[index];
+    if (index > 0) await sleep(randomIntervalMs());
+    try {
+      const detail = await backendGetNote(item.url || item.noteId, { includeComments, commentLimit });
+      if (!detail.note.source) detail.note.source = item.url || '';
+      notes.push(detail);
+    } catch (error) {
+      errors.push({ url: item.url || item.noteId, error: error.message });
+    }
+  }
+  const result = { notes, errors, collected: notes.length };
+  if (saveToBeav && notes.length > 0) {
+    result.beavSave = await saveNotesToBeav(notes);
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
 // Tools
 // ---------------------------------------------------------------------------
 
@@ -734,20 +1005,36 @@ const TOOLS = [
   {
     name: 'xhs_status',
     description:
-      'Check the isolated MCP browser: launches Chrome with the persistent Beav XHS MCP profile if needed and reports whether a Xiaohongshu login appears active. First use: scan the QR code in the opened window to log in once; the session persists in the profile.',
+      'Report backend (xiaohongshu-cli) login state from its QR-saved cookies and, in browser mode, the isolated MCP browser login state. Backend first login: run `xhs login --qrcode` once in a terminal (never bare `xhs login` — it extracts daily-browser cookies). Browser mode: scan QR in the opened profile window once.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'xhs_search',
     description:
-      'Search Xiaohongshu by keyword in the logged-in MCP browser and return visible note links (title + URL). Read-only; scrolls the real search page like the Beav extension.',
+      'Search Xiaohongshu notes by keyword. Uses the backend API (xiaohongshu-cli) when available — paginated, sortable — otherwise falls back to scrolling the real search page in the MCP browser. Read-only.',
     inputSchema: {
       type: 'object',
       properties: {
         keyword: { type: 'string', description: 'Search keyword' },
-        limit: { type: 'number', description: 'Max links to return (1-50, default 20)' },
+        limit: { type: 'number', description: 'Max notes to return (1-50, default 20)' },
+        sort: { type: 'string', description: 'Backend sort: general | popular | latest (default general)', enum: ['general', 'popular', 'latest'] },
+        noteType: { type: 'string', description: 'Backend filter: all | video | image (default all)', enum: ['all', 'video', 'image'] },
       },
       required: ['keyword'],
+    },
+  },
+  {
+    name: 'xhs_hot',
+    description:
+      'Browse hot/trending notes by category via the backend API (feed channel). Categories: fashion, food (default), cosmetics, movie, career, love, home, gaming, travel, fitness. Optionally fetch each note detail.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        category: { type: 'string', description: 'Hot category (default food)', enum: ['fashion', 'food', 'cosmetics', 'movie', 'career', 'love', 'home', 'gaming', 'travel', 'fitness'] },
+        limit: { type: 'number', description: 'Max notes to return (1-50, default 20)' },
+        fetchDetails: { type: 'boolean', description: 'Fetch full note detail for each (default false)' },
+        includeComments: { type: 'boolean', description: 'With fetchDetails: include comments (default false)' },
+      },
     },
   },
   {
@@ -773,6 +1060,8 @@ const TOOLS = [
       properties: {
         keyword: { type: 'string', description: 'Search keyword' },
         limit: { type: 'number', description: 'Max notes (1-50, default 10)' },
+        sort: { type: 'string', description: 'Backend sort: general | popular | latest (default general)', enum: ['general', 'popular', 'latest'] },
+        noteType: { type: 'string', description: 'Backend filter: all | video | image (default all)', enum: ['all', 'video', 'image'] },
         includeComments: { type: 'boolean', description: 'Fetch comments per note (default false)' },
         saveToBeav: { type: 'boolean', description: 'Also ingest into Beav knowledge API if running (default false)' },
       },
@@ -808,40 +1097,124 @@ const TOOLS = [
   },
 ];
 
+function cliExists() {
+  if (process.env.BEAV_XHS_MCP_CLI) return true;
+  try {
+    return fs.existsSync(findXhsCli());
+  } catch {
+    return false;
+  }
+}
+
+function useBackendApi() {
+  if (BACKEND_MODE === 'browser') return false;
+  if (BACKEND_MODE === 'api') return true;
+  return cliExists();
+}
+
 async function callTool(name, args = {}) {
   switch (name) {
     case 'xhs_status': {
-      await browser.ensure();
-      await browser.navigate('https://www.xiaohongshu.com/explore', 2500);
-      const state = await browser.pageState();
-      return {
-        browserRunning: true,
-        profileDir: defaultProfileDir(),
-        currentUrl: state.url,
-        pageTitle: state.title,
-        hasNoteState: state.hasNoteState,
-        looksLikeLogin: state.looksLikeLogin,
-        loginLikely: !state.looksLikeLogin,
-        note: state.looksLikeLogin
-          ? 'Not logged in: scan the QR code in the opened Chrome window once. The session persists in the MCP profile.'
-          : 'Browser profile appears logged in (or no login wall detected).',
-      };
+      const result = { mode: BACKEND_MODE };
+      if (BACKEND_MODE !== 'browser') {
+        const cookies = savedCookieState();
+        result.backend = {
+          cli: findXhsCli(),
+          cliFound: cliExists(),
+          cookiesPath: cookies.path,
+          cookiesExist: cookies.exists,
+          cookiesFresh: cookies.fresh,
+          cookiesSavedAt: cookies.savedAt,
+        };
+        if (cookies.exists && cookies.hasA1 && cookies.fresh && cliExists()) {
+          try {
+            const data = await runXhsCli(['status']);
+            result.backend.authenticated = Boolean(data?.authenticated);
+            result.backend.user = data?.user || null;
+          } catch (error) {
+            result.backend.authenticated = null;
+            result.backend.statusError = error.message;
+          }
+        } else {
+          result.backend.authenticated = false;
+          result.backend.needsQrLogin = true;
+        }
+      }
+      if (BACKEND_MODE === 'browser') {
+        await browser.ensure();
+        await browser.navigate('https://www.xiaohongshu.com/explore', 2500);
+        const state = await browser.pageState();
+        result.browser = {
+          running: true,
+          profileDir: defaultProfileDir(),
+          currentUrl: state.url,
+          looksLikeLogin: state.looksLikeLogin,
+          loginLikely: !state.looksLikeLogin,
+        };
+      }
+      result.note = BACKEND_MODE === 'browser'
+        ? (result.browser?.loginLikely
+          ? 'Browser profile appears logged in (or no login wall detected).'
+          : 'Not logged in: scan the QR code in the opened Chrome window once. The session persists in the MCP profile.')
+        : (result.backend?.authenticated
+          ? 'Backend login active via QR-saved cookies.'
+          : 'Backend needs login: run `xhs login --qrcode` in a terminal once (never bare `xhs login` — it extracts daily-browser cookies and pops a Keychain prompt).');
+      return result;
     }
     case 'xhs_search': {
       const keyword = String(args.keyword || '').trim();
       if (!keyword) throw new Error('keyword is required');
       const limit = clampLimit(args.limit, 20);
+      if (useBackendApi()) {
+        const notes = await backendSearch({
+          keyword,
+          limit,
+          sort: ['general', 'popular', 'latest'].includes(args.sort) ? args.sort : 'general',
+          noteType: ['all', 'video', 'image'].includes(args.noteType) ? args.noteType : 'all',
+        });
+        return {
+          keyword,
+          count: notes.length,
+          source: 'backend-api',
+          links: notes.map((n) => ({ url: n.url, title: n.title })),
+          notes,
+        };
+      }
       const searchUrl = `https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(keyword)}&source=web_explore_feed`;
       await browser.navigate(searchUrl, 2000);
       await browser.scrollPage(Math.ceil(limit / 8));
       const payload = await browser.evaluate(EXTRACT_LINKS_SOURCE);
       const links = (payload?.links || []).slice(0, limit);
-      return { keyword, count: links.length, links, searchPageTitle: payload?.title || '' };
+      return { keyword, count: links.length, source: 'browser', links, searchPageTitle: payload?.title || '' };
+    }
+    case 'xhs_hot': {
+      if (!useBackendApi()) {
+        throw new Error('xhs_hot requires the backend API (xiaohongshu-cli). Install it with `uv tool install xiaohongshu-cli`, log in via `xhs login --qrcode`, or set BEAV_XHS_MCP_BACKEND=browser for page-based tools only.');
+      }
+      const category = String(args.category || 'food');
+      const limit = clampLimit(args.limit, 20);
+      const data = await runXhsCli(['hot', '-c', category]);
+      const summaries = summarizeApiItems(data).slice(0, limit);
+      if (args.fetchDetails !== true) {
+        return { category, count: summaries.length, source: 'backend-api', notes: summaries };
+      }
+      const collected = await backendCollectSummaries(summaries, {
+        includeComments: args.includeComments === true,
+        commentLimit: args.commentLimit ?? 50,
+        saveToBeav: false,
+      });
+      return { category, source: 'backend-api', ...collected };
     }
     case 'xhs_get_note': {
       const url = String(args.url || '').trim();
       if (!/^https?:\/\/(www\.)?(xiaohongshu|rednote)\.com\//i.test(url)) {
         throw new Error('url must be a xiaohongshu.com or rednote.com note URL');
+      }
+      if (useBackendApi()) {
+        return backendGetNote(url, {
+          includeComments: args.includeComments !== false,
+          commentLimit: args.commentLimit ?? 50,
+        });
       }
       return fetchNoteDetail(url, {
         includeComments: args.includeComments !== false,
@@ -852,11 +1225,31 @@ async function callTool(name, args = {}) {
       const keyword = String(args.keyword || '').trim();
       if (!keyword) throw new Error('keyword is required');
       const limit = clampLimit(args.limit, 10);
-      const search = await callTool('xhs_search', { keyword, limit });
-      if (!search.links || search.links.length === 0) {
-        return { keyword, collected: 0, notes: [], errors: [{ url: search.searchPageTitle || '', error: 'No note links found on search page (login wall or layout change).' }] };
+      if (useBackendApi()) {
+        const summaries = await backendSearch({
+          keyword,
+          limit,
+          sort: ['general', 'popular', 'latest'].includes(args.sort) ? args.sort : 'general',
+          noteType: ['all', 'video', 'image'].includes(args.noteType) ? args.noteType : 'all',
+        });
+        if (summaries.length === 0) {
+          return { keyword, collected: 0, notes: [], errors: [{ url: '', error: 'Backend search returned no notes.' }] };
+        }
+        return backendCollectSummaries(summaries, {
+          includeComments: args.includeComments === true,
+          commentLimit: args.commentLimit ?? 50,
+          saveToBeav: args.saveToBeav === true,
+        });
       }
-      return collectFromLinks(search.links, {
+      const searchUrl = `https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(keyword)}&source=web_explore_feed`;
+      await browser.navigate(searchUrl, 2000);
+      await browser.scrollPage(Math.ceil(limit / 8));
+      const payload = await browser.evaluate(EXTRACT_LINKS_SOURCE);
+      const links = (payload?.links || []).slice(0, limit);
+      if (links.length === 0) {
+        return { keyword, collected: 0, notes: [], errors: [{ url: payload?.title || '', error: 'No note links found on search page (login wall or layout change).' }] };
+      }
+      return collectFromLinks(links, {
         includeComments: args.includeComments === true,
         commentLimit: args.commentLimit ?? 50,
         saveToBeav: args.saveToBeav === true,
@@ -868,6 +1261,34 @@ async function callTool(name, args = {}) {
         throw new Error('profileUrl must be a xiaohongshu.com/user/profile/... URL');
       }
       const limit = clampLimit(args.limit, 20);
+      if (useBackendApi()) {
+        const userId = profileUrl.match(/\/user\/profile\/([^/?#]+)/)?.[1] || '';
+        const summaries = [];
+        const seen = new Set();
+        let cursor = '';
+        for (let page = 0; page < 10 && summaries.length < limit; page += 1) {
+          const data = await runXhsCli(['user-posts', userId, ...(cursor ? ['--cursor', cursor] : [])]);
+          const rawNotes = Array.isArray(data?.notes) ? data.notes : Array.isArray(data?.data?.notes) ? data.data.notes : [];
+          for (const raw of rawNotes) {
+            const summary = summarizeApiItem({ id: raw.note_id, note_card: raw });
+            if (summary.noteId && !seen.has(summary.noteId)) {
+              seen.add(summary.noteId);
+              summaries.push(summary);
+            }
+          }
+          cursor = String(data?.cursor || '');
+          if (!data?.has_more || !cursor) break;
+          if (summaries.length < limit) await sleep(randomIntervalMs());
+        }
+        if (summaries.length === 0) {
+          return { collected: 0, notes: [], errors: [{ url: profileUrl, error: 'Backend user-posts returned no notes.' }] };
+        }
+        return backendCollectSummaries(summaries.slice(0, limit), {
+          includeComments: args.includeComments === true,
+          commentLimit: args.commentLimit ?? 50,
+          saveToBeav: args.saveToBeav === true,
+        });
+      }
       await browser.navigate(profileUrl, 2000);
       await browser.scrollPage(Math.ceil(limit / 8));
       const payload = await browser.evaluate(EXTRACT_LINKS_SOURCE);

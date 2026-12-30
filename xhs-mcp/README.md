@@ -17,7 +17,34 @@ collection; optionally saves into Beav's token-protected knowledge API.
 | `xhs_get_note` | One note: title/text/author/tags, like/collect/comment stats, images, video URL, comments |
 | `xhs_collect_keyword` | Search + visit each note (1.5–3.5s randomized throttle, max 50) |
 | `xhs_collect_blogger` | Blogger profile feed → note details (throttled) |
+| `xhs_hot` | Hot/trending notes by category (backend API: fashion/food/cosmetics/movie/career/love/home/gaming/travel/fitness) |
 | `xhs_save_notes` | Ingest collected notes into Beav knowledge (`/api/knowledge/xhs/v2/entries`, token auto-read) |
+
+## Backend API mode (default when `xhs` CLI is installed)
+
+Search/read/hot/blogger collection can go through the
+[xiaohongshu-cli](https://github.com/jackwener/xiaohongshu-cli) backend
+(`uv tool install xiaohongshu-cli`) instead of page scraping: API
+pagination, sort/type filters, full comment pagination, hot feeds.
+This MCP only ever calls its **read-only** subcommands.
+
+Login safety — read this before running any `xhs` command yourself:
+
+- The CLI's default auth path **extracts cookies from your daily
+  browser** (decrypting Chrome's cookie store pops a macOS Keychain
+  prompt for "Chrome Safe Storage"). Verified live 2026-12-30: a bare
+  `xhs status` with no saved cookies triggered that prompt.
+- The only login flow this MCP supports is `xhs login --qrcode`
+  (scan with the Xiaohongshu app; saves its own session to
+  `~/.xiaohongshu-cli/cookies.json`, mode 0600, 7-day TTL).
+- This MCP pre-checks that file and refuses backend calls when it is
+  missing/stale, and always invokes the CLI with
+  `--cookie-source beav-none` so any extraction attempt (including the
+  CLI's session-expired force-refresh) fails closed without touching
+  the Keychain or your daily browser.
+- Set `BEAV_XHS_MCP_BACKEND=browser` to disable the backend entirely
+  (page-based collection only), or `=api` to require it.
+  `BEAV_XHS_MCP_CLI` overrides the CLI path.
 
 Read-only by design: no liking, commenting, following or posting.
 Collection mirrors the extension: search-page scrolling for links,
@@ -70,4 +97,5 @@ Optional env:
 
 ```sh
 node tests/protocol.test.mjs   # headless smoke: handshake, tools/list, status, search
+node tests/backend.test.mjs    # stub-CLI backend: mapping, read-only + cookie-source rails, throttle
 ```
