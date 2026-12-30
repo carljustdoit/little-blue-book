@@ -1387,4 +1387,23 @@ rl.on('line', (line) => {
   });
 });
 
+function shutdownBrowser() {
+  try {
+    browser.process?.kill('SIGKILL');
+  } catch {}
+  browser.process = null;
+  browser.client = null;
+  browser.sessionId = null;
+  browser.launchPromise = null;
+}
+rl.on('close', shutdownBrowser);
+process.on('SIGTERM', () => {
+  shutdownBrowser();
+  process.exit(0);
+});
+process.on('SIGINT', () => {
+  shutdownBrowser();
+  process.exit(0);
+});
+
 log(`ready (browser: ${findBrowserExecutable()}, profile: ${defaultProfileDir()})`);
