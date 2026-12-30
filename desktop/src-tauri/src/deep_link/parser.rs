@@ -2,7 +2,7 @@ use url::Url;
 
 use super::types::{DeepLinkIntent, DeepLinkIntentKind, DeepLinkParseError};
 
-const APP_SCHEME: &str = "beav";
+const APP_SCHEME: &str = "xiaolanshu";
 const MAX_RAW_URL_LEN: usize = 4096;
 const MAX_TEXT_LEN: usize = 4000;
 const MAX_TITLE_LEN: usize = 200;
@@ -186,19 +186,19 @@ mod tests {
 
     #[test]
     fn parses_open_host_form() {
-        let intent = parse_deep_link("beav://open").unwrap();
+        let intent = parse_deep_link("xiaolanshu://open").unwrap();
         assert_eq!(intent.kind, DeepLinkIntentKind::Open);
     }
 
     #[test]
     fn parses_open_path_form() {
-        let intent = parse_deep_link("beav:///open").unwrap();
+        let intent = parse_deep_link("xiaolanshu:///open").unwrap();
         assert_eq!(intent.kind, DeepLinkIntentKind::Open);
     }
 
     #[test]
     fn parses_chat_new_text() {
-        let intent = parse_deep_link("beav://chat/new?text=%E4%BD%A0%E5%A5%BD").unwrap();
+        let intent = parse_deep_link("xiaolanshu://chat/new?text=%E4%BD%A0%E5%A5%BD").unwrap();
         assert_eq!(intent.kind, DeepLinkIntentKind::ChatNew);
         assert_eq!(intent.text.as_deref(), Some("你好"));
     }
@@ -206,7 +206,7 @@ mod tests {
     #[test]
     fn parses_import_url() {
         let intent = parse_deep_link(
-            "beav://import/url?url=https%3A%2F%2Fexample.com%2Fpost%3Fa%3D1&title=Demo",
+            "xiaolanshu://import/url?url=https%3A%2F%2Fexample.com%2Fpost%3Fa%3D1&title=Demo",
         )
         .unwrap();
         assert_eq!(intent.kind, DeepLinkIntentKind::ImportUrl);
@@ -216,14 +216,14 @@ mod tests {
 
     #[test]
     fn parses_skills_open_page() {
-        let intent = parse_deep_link("beav://skills").unwrap();
+        let intent = parse_deep_link("xiaolanshu://skills").unwrap();
         assert_eq!(intent.kind, DeepLinkIntentKind::SkillsOpen);
     }
 
     #[test]
     fn parses_skills_open_package() {
         let intent =
-            parse_deep_link("beav://skills/open?marketId=redskill&packageId=social-cover-director")
+            parse_deep_link("xiaolanshu://skills/open?marketId=redskill&packageId=social-cover-director")
                 .unwrap();
         assert_eq!(intent.kind, DeepLinkIntentKind::SkillsOpen);
         assert_eq!(intent.market_id.as_deref(), Some("redskill"));
@@ -239,20 +239,20 @@ mod tests {
     #[test]
     fn rejects_external_file_url() {
         let error =
-            parse_deep_link("beav://knowledge/save?url=file%3A%2F%2F%2Ftmp%2Fdemo.md").unwrap_err();
+            parse_deep_link("xiaolanshu://knowledge/save?url=file%3A%2F%2F%2Ftmp%2Fdemo.md").unwrap_err();
         assert_eq!(error.code, "unsupported_external_url_scheme");
     }
 
     #[test]
     fn rejects_external_javascript_url() {
-        let error = parse_deep_link("beav://import/url?url=javascript%3Aalert%281%29").unwrap_err();
+        let error = parse_deep_link("xiaolanshu://import/url?url=javascript%3Aalert%281%29").unwrap_err();
         assert_eq!(error.code, "unsupported_external_url_scheme");
     }
 
     #[test]
     fn rejects_external_url_credentials() {
         let error =
-            parse_deep_link("beav://import/url?url=https%3A%2F%2Fuser%3Apass%40example.com")
+            parse_deep_link("xiaolanshu://import/url?url=https%3A%2F%2Fuser%3Apass%40example.com")
                 .unwrap_err();
         assert_eq!(error.code, "external_url_credentials");
     }

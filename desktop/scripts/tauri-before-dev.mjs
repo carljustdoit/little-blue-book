@@ -12,7 +12,7 @@ const DEV_URL = process.env.REDBOX_DEV_URL || process.env.LEXBOX_DEV_URL || `htt
 const cwd = process.cwd();
 const isProbe = process.argv.includes('--probe');
 const requestedBrand = String(process.env.REDBOX_BRAND || process.env.APP_BRAND || '').trim().toLowerCase();
-const BRAND_BINARIES = ['redbox', 'thrive', 'beav'];
+const BRAND_BINARIES = ['redbox', 'thrive', 'xiaolanshu'];
 
 async function isHealthy(url) {
   try {

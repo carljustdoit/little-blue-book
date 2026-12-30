@@ -860,7 +860,7 @@ fn is_allowed_browser_ipc_origin(headers: &HashMap<String, String>) -> bool {
     )
 }
 
-const LOCAL_API_TOKEN_ENV: &str = "BEAV_LOCAL_API_TOKEN";
+const LOCAL_API_TOKEN_ENV: &str = "XIAOLANSHU_LOCAL_API_TOKEN";
 const LOCAL_API_TOKEN_FILE: &str = "local-api-token";
 const LOCAL_API_TOKEN_MIN_LEN: usize = 16;
 
@@ -1589,7 +1589,7 @@ mod tests {
     #[test]
     fn local_api_token_file_is_created_and_reused() {
         let dir = std::env::temp_dir().join(format!(
-            "beav-local-api-token-test-{}-{}",
+            "xiaolanshu-local-api-token-test-{}-{}",
             std::process::id(),
             crate::now_ms()
         ));

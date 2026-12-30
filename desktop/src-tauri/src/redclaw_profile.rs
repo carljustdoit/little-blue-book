@@ -2120,24 +2120,24 @@ mod tests {
         ]
         .join("\n");
 
-        let migrated = migrate_legacy_redbox_default_profile_content(&input, "Beav", "Beav")
+        let migrated = migrate_legacy_redbox_default_profile_content(&input, "小蓝书", "小蓝书")
             .expect("legacy default profile should migrate");
 
-        assert!(migrated.contains("你是 Beav，服务于 Beav 的多平台内容创作执行 Agent。"));
-        assert!(migrated.contains("## Beav 规则"));
-        assert!(migrated.contains("默认由 Beav 自己直接完成"));
-        assert!(migrated.contains("不要把团队创建误当成 Beav 定时任务或 task draft"));
-        assert!(migrated.contains("- Name: Beav"));
-        assert!(migrated.contains("- Signature: Beav"));
-        assert!(migrated.contains("这是 Beav 在当前空间的首次设定引导。"));
-        assert!(migrated.contains("每次 Beav 会话都应优先参考。"));
+        assert!(migrated.contains("你是 小蓝书，服务于 小蓝书 的多平台内容创作执行 Agent。"));
+        assert!(migrated.contains("## 小蓝书 规则"));
+        assert!(migrated.contains("默认由 小蓝书 自己直接完成"));
+        assert!(migrated.contains("不要把团队创建误当成 小蓝书 定时任务或 task draft"));
+        assert!(migrated.contains("- Name: 小蓝书"));
+        assert!(migrated.contains("- Signature: 小蓝书"));
+        assert!(migrated.contains("这是 小蓝书 在当前空间的首次设定引导。"));
+        assert!(migrated.contains("每次 小蓝书 会话都应优先参考。"));
     }
 
     #[test]
     fn leaves_unrelated_redbox_mentions_unchanged() {
         let input = "RedBox Browser Control keeps its compatibility protocol name.";
         assert_eq!(
-            migrate_legacy_redbox_default_profile_content(input, "Beav", "Beav"),
+            migrate_legacy_redbox_default_profile_content(input, "小蓝书", "小蓝书"),
             None
         );
     }

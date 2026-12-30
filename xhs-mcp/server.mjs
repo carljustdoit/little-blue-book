@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Beav XHS MCP — standalone, read-only Xiaohongshu collection MCP server.
+// 小蓝书 XHS MCP — standalone, read-only Xiaohongshu collection MCP server.
 // Personal fork addition (non-commercial use only, see ../LICENSE).
 //
 // Ports the collection logic from Plugin/src/background.js
@@ -17,11 +17,11 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 
-const SERVER_NAME = 'beav-xhs-mcp';
+const SERVER_NAME = 'xiaolanshu-xhs-mcp';
 const SERVER_VERSION = '0.1.0';
 const PROTOCOL_VERSION = '2024-11-05';
-const DEFAULT_MIN_INTERVAL_MS = Number(process.env.BEAV_XHS_MCP_MIN_INTERVAL_MS || 1500);
-const DEFAULT_MAX_INTERVAL_MS = Number(process.env.BEAV_XHS_MCP_MAX_INTERVAL_MS || 3500);
+const DEFAULT_MIN_INTERVAL_MS = Number(process.env.XIAOLANSHU_XHS_MCP_MIN_INTERVAL_MS || 1500);
+const DEFAULT_MAX_INTERVAL_MS = Number(process.env.XIAOLANSHU_XHS_MCP_MAX_INTERVAL_MS || 3500);
 const MAX_COLLECT_LIMIT = 50;
 
 function log(...args) {
@@ -39,19 +39,19 @@ function randomIntervalMs() {
 }
 
 function defaultProfileDir() {
-  if (process.env.BEAV_XHS_MCP_PROFILE) return process.env.BEAV_XHS_MCP_PROFILE;
+  if (process.env.XIAOLANSHU_XHS_MCP_PROFILE) return process.env.XIAOLANSHU_XHS_MCP_PROFILE;
   const home = os.homedir();
   if (process.platform === 'darwin') {
-    return path.join(home, 'Library/Application Support/Beav XHS MCP/profile');
+    return path.join(home, 'Library/Application Support/小蓝书 XHS MCP/profile');
   }
   if (process.platform === 'win32') {
-    return path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'Beav XHS MCP', 'profile');
+    return path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), '小蓝书 XHS MCP', 'profile');
   }
-  return path.join(process.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'Beav XHS MCP', 'profile');
+  return path.join(process.env.XDG_CONFIG_HOME || path.join(home, '.config'), '小蓝书 XHS MCP', 'profile');
 }
 
 function findBrowserExecutable() {
-  const fromEnv = process.env.BEAV_XHS_MCP_CHROME;
+  const fromEnv = process.env.XIAOLANSHU_XHS_MCP_CHROME;
   if (fromEnv) return fromEnv;
   const candidates = process.platform === 'darwin'
     ? [
@@ -81,24 +81,24 @@ function findBrowserExecutable() {
 
 function localApiTokenCandidates() {
   const candidates = [];
-  if (process.env.BEAV_LOCAL_API_TOKEN_PATH) candidates.push(process.env.BEAV_LOCAL_API_TOKEN_PATH);
+  if (process.env.XIAOLANSHU_LOCAL_API_TOKEN_PATH) candidates.push(process.env.XIAOLANSHU_LOCAL_API_TOKEN_PATH);
   const fileName = 'local-api-token';
   if (process.platform === 'darwin') {
-    for (const dir of ['Beav Personal Test', 'Beav', 'RedBox', 'com.carl.beav-personal-test', 'com.redconvert.beav']) {
+    for (const dir of ['小蓝书', 'RedBox', ]) {
       candidates.push(path.join(os.homedir(), 'Library/Application Support', dir, fileName));
     }
   } else if (process.platform === 'win32') {
     const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
-    for (const dir of ['Beav Personal Test', 'Beav', 'RedBox']) candidates.push(path.join(appData, dir, fileName));
+    for (const dir of ['RedBox']) candidates.push(path.join(appData, dir, fileName));
   } else {
     const configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
-    for (const dir of ['Beav Personal Test', 'Beav', 'RedBox']) candidates.push(path.join(configHome, dir, fileName));
+    for (const dir of ['RedBox']) candidates.push(path.join(configHome, dir, fileName));
   }
   return candidates;
 }
 
 function readLocalApiToken() {
-  const envToken = String(process.env.BEAV_LOCAL_API_TOKEN || '').trim();
+  const envToken = String(process.env.XIAOLANSHU_LOCAL_API_TOKEN || '').trim();
   if (envToken.length >= 16) return envToken;
   for (const candidate of localApiTokenCandidates()) {
     try {
@@ -110,13 +110,13 @@ function readLocalApiToken() {
 }
 
 // ---------------------------------------------------------------------------
-// Injected extraction scripts (ported from the Beav extension collectors).
+// Injected extraction scripts (ported from the 小蓝书 extension collectors).
 // Keep these free of backticks/${} so they can live in template literals.
 // ---------------------------------------------------------------------------
 
 const BRIDGE_SOURCE = `
 (() => {
-  const RESPONSE_STORE = '__BEAV_XHS_MCP_RESPONSES__';
+  const RESPONSE_STORE = '__XIAOLANSHU_XHS_MCP_RESPONSES__';
   window[RESPONSE_STORE] = Array.isArray(window[RESPONSE_STORE]) ? window[RESPONSE_STORE] : [];
   function shouldCapture(url) {
     try {
@@ -143,7 +143,7 @@ const BRIDGE_SOURCE = `
   }
   const nativeFetch = window.fetch;
   if (typeof nativeFetch === 'function') {
-    window.fetch = async function beavXhsMcpFetch(input, init) {
+    window.fetch = async function xiaolanshuXhsMcpFetch(input, init) {
       const response = await nativeFetch.apply(this, arguments);
       const url = requestUrl(input);
       if (!shouldCapture(url)) return response;
@@ -158,18 +158,18 @@ const BRIDGE_SOURCE = `
   if (window.XMLHttpRequest && XMLHttpRequest.prototype) {
     const nativeOpen = XMLHttpRequest.prototype.open;
     const nativeSend = XMLHttpRequest.prototype.send;
-    XMLHttpRequest.prototype.open = function beavXhsMcpOpen(method, url) {
-      this.__beavXhsMcpMethod = method || 'GET';
-      this.__beavXhsMcpUrl = url || '';
+    XMLHttpRequest.prototype.open = function xiaolanshuXhsMcpOpen(method, url) {
+      this.__xiaolanshuXhsMcpMethod = method || 'GET';
+      this.__xiaolanshuXhsMcpUrl = url || '';
       return nativeOpen.apply(this, arguments);
     };
-    XMLHttpRequest.prototype.send = function beavXhsMcpSend(body) {
+    XMLHttpRequest.prototype.send = function xiaolanshuXhsMcpSend(body) {
       this.addEventListener('loadend', () => {
-        const url = this.responseURL || this.__beavXhsMcpUrl || '';
+        const url = this.responseURL || this.__xiaolanshuXhsMcpUrl || '';
         if (!shouldCapture(url)) return;
         try {
           const result = parseJsonSafely(this.responseText);
-          if (result) remember({ url, method: this.__beavXhsMcpMethod || 'GET', body: typeof body === 'string' ? parseJsonSafely(body) : null, result });
+          if (result) remember({ url, method: this.__xiaolanshuXhsMcpMethod || 'GET', body: typeof body === 'string' ? parseJsonSafely(body) : null, result });
         } catch {}
       });
       return nativeSend.apply(this, arguments);
@@ -342,7 +342,7 @@ const EXTRACT_COMMENTS_SOURCE = `
       walk(c.sub_comments || c.subComments || c.replies, c.id || '');
     });
   }
-  const store = Array.isArray(window.__BEAV_XHS_MCP_RESPONSES__) ? window.__BEAV_XHS_MCP_RESPONSES__ : [];
+  const store = Array.isArray(window.__XIAOLANSHU_XHS_MCP_RESPONSES__) ? window.__XIAOLANSHU_XHS_MCP_RESPONSES__ : [];
   for (const record of store) {
     if (!/comment/i.test(String(record.url || ''))) continue;
     const data = record.result && record.result.data;
@@ -502,7 +502,7 @@ class XhsBrowser {
       '--no-default-browser-check',
       '--window-size=1400,900',
     ];
-    if (String(process.env.BEAV_XHS_MCP_HEADLESS || '').trim() === '1') {
+    if (String(process.env.XIAOLANSHU_XHS_MCP_HEADLESS || '').trim() === '1') {
       args.push('--headless=new');
     }
     args.push('about:blank');
@@ -607,10 +607,10 @@ function clampLimit(value, fallback = 20) {
 }
 
 // ---------------------------------------------------------------------------
-// Beav knowledge API save (optional): same V2 payload shape as the extension
+// 小蓝书 knowledge API save (optional): same V2 payload shape as the extension
 // ---------------------------------------------------------------------------
 
-function toBeavV2Payload(note, comments = []) {
+function toXiaolanshuV2Payload(note, comments = []) {
   const noteId = String(note.noteId || '').trim();
   return {
     source: {
@@ -653,8 +653,8 @@ function toBeavV2Payload(note, comments = []) {
   };
 }
 
-async function saveNotesToBeav(entries) {
-  const baseUrl = String(process.env.BEAV_API_BASE_URL || 'http://127.0.0.1:31937').replace(/\/$/, '');
+async function saveNotesToXiaolanshu(entries) {
+  const baseUrl = String(process.env.XIAOLANSHU_API_BASE_URL || 'http://127.0.0.1:31937').replace(/\/$/, '');
   const token = readLocalApiToken();
   const results = [];
   for (const entry of entries) {
@@ -667,7 +667,7 @@ async function saveNotesToBeav(entries) {
           'Content-Type': 'application/json',
           ...(token ? { 'X-Local-Api-Token': token } : {}),
         },
-        body: JSON.stringify(toBeavV2Payload(note, comments)),
+        body: JSON.stringify(toXiaolanshuV2Payload(note, comments)),
         signal: AbortSignal.timeout(20_000),
       });
       const body = await response.json().catch(() => null);
@@ -692,17 +692,17 @@ async function saveNotesToBeav(entries) {
 //    the call locally instead of letting the CLI extract cookies from the
 //    daily browser (which pops a macOS Keychain prompt for Chrome Safe
 //    Storage).
-//  - Every invocation passes `--cookie-source beav-none`, an unknown
+//  - Every invocation passes `--cookie-source xiaolanshu-none`, an unknown
 //    browser name that makes any extraction attempt fail closed, including
 //    the CLI's session-expired force-refresh retry.
 //  - Only read commands are ever called: search, read, comments, hot,
 //    user-posts, status. No like/favorite/comment/post/delete surfaces.
 // ---------------------------------------------------------------------------
 
-const BACKEND_MODE = String(process.env.BEAV_XHS_MCP_BACKEND || 'auto').toLowerCase();
+const BACKEND_MODE = String(process.env.XIAOLANSHU_XHS_MCP_BACKEND || 'auto').toLowerCase();
 
 function findXhsCli() {
-  if (process.env.BEAV_XHS_MCP_CLI) return process.env.BEAV_XHS_MCP_CLI;
+  if (process.env.XIAOLANSHU_XHS_MCP_CLI) return process.env.XIAOLANSHU_XHS_MCP_CLI;
   const home = os.homedir();
   const candidates = [
     path.join(home, '.local/bin/xhs'),
@@ -770,7 +770,7 @@ async function runXhsCli(args) {
     );
   }
   const cli = findXhsCli();
-  const { stdout, stderr } = await execFileAsync(cli, ['--cookie-source', 'beav-none', ...args, '--json']);
+  const { stdout, stderr } = await execFileAsync(cli, ['--cookie-source', 'xiaolanshu-none', ...args, '--json']);
   let envelope;
   try {
     envelope = JSON.parse(stdout);
@@ -934,7 +934,7 @@ async function backendGetNote(urlOrId, { includeComments = true, commentLimit = 
   return { note, comments, commentsSource: 'backend-api' };
 }
 
-async function backendCollectSummaries(summaries, { includeComments = false, commentLimit = 50, saveToBeav = false } = {}) {
+async function backendCollectSummaries(summaries, { includeComments = false, commentLimit = 50, saveToXiaolanshu = false } = {}) {
   const notes = [];
   const errors = [];
   for (let index = 0; index < summaries.length; index += 1) {
@@ -949,8 +949,8 @@ async function backendCollectSummaries(summaries, { includeComments = false, com
     }
   }
   const result = { notes, errors, collected: notes.length };
-  if (saveToBeav && notes.length > 0) {
-    result.beavSave = await saveNotesToBeav(notes);
+  if (saveToXiaolanshu && notes.length > 0) {
+    result.xiaolanshuSave = await saveNotesToXiaolanshu(notes);
   }
   return result;
 }
@@ -981,7 +981,7 @@ async function fetchNoteDetail(url, { includeComments = true, commentLimit = 50 
   return { note, comments, commentsSource };
 }
 
-async function collectFromLinks(links, { includeComments = false, commentLimit = 50, saveToBeav = false } = {}) {
+async function collectFromLinks(links, { includeComments = false, commentLimit = 50, saveToXiaolanshu = false } = {}) {
   const notes = [];
   const errors = [];
   for (let index = 0; index < links.length; index += 1) {
@@ -995,8 +995,8 @@ async function collectFromLinks(links, { includeComments = false, commentLimit =
     }
   }
   const result = { notes, errors, collected: notes.length };
-  if (saveToBeav && notes.length > 0) {
-    result.beavSave = await saveNotesToBeav(notes);
+  if (saveToXiaolanshu && notes.length > 0) {
+    result.xiaolanshuSave = await saveNotesToXiaolanshu(notes);
   }
   return result;
 }
@@ -1054,7 +1054,7 @@ const TOOLS = [
   {
     name: 'xhs_collect_keyword',
     description:
-      'Collect note details for a keyword: search, then visit each note with 1.5-3.5s randomized throttling (same pacing as the Beav extension). Optionally save into the local Beav knowledge base via its token-protected API.',
+      'Collect note details for a keyword: search, then visit each note with 1.5-3.5s randomized throttling (same pacing as the 小蓝书 extension). Optionally save into the local 小蓝书 knowledge base via its token-protected API.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1063,7 +1063,7 @@ const TOOLS = [
         sort: { type: 'string', description: 'Backend sort: general | popular | latest (default general)', enum: ['general', 'popular', 'latest'] },
         noteType: { type: 'string', description: 'Backend filter: all | video | image (default all)', enum: ['all', 'video', 'image'] },
         includeComments: { type: 'boolean', description: 'Fetch comments per note (default false)' },
-        saveToBeav: { type: 'boolean', description: 'Also ingest into Beav knowledge API if running (default false)' },
+        saveToXiaolanshu: { type: 'boolean', description: 'Also ingest into 小蓝书 knowledge API if running (default false)' },
       },
       required: ['keyword'],
     },
@@ -1071,14 +1071,14 @@ const TOOLS = [
   {
     name: 'xhs_collect_blogger',
     description:
-      'Collect recent notes from a Xiaohongshu blogger profile page: scroll the profile feed, then visit each visible note with throttling. Optionally save into Beav.',
+      'Collect recent notes from a Xiaohongshu blogger profile page: scroll the profile feed, then visit each visible note with throttling. Optionally save into 小蓝书.',
     inputSchema: {
       type: 'object',
       properties: {
         profileUrl: { type: 'string', description: 'Blogger profile URL (https://www.xiaohongshu.com/user/profile/...)' },
         limit: { type: 'number', description: 'Max notes (1-50, default 20)' },
         includeComments: { type: 'boolean', description: 'Fetch comments per note (default false)' },
-        saveToBeav: { type: 'boolean', description: 'Also ingest into Beav knowledge API if running (default false)' },
+        saveToXiaolanshu: { type: 'boolean', description: 'Also ingest into 小蓝书 knowledge API if running (default false)' },
       },
       required: ['profileUrl'],
     },
@@ -1086,7 +1086,7 @@ const TOOLS = [
   {
     name: 'xhs_save_notes',
     description:
-      'Save previously collected note objects into the local Beav knowledge base (POST /api/knowledge/xhs/v2/entries with the per-install token read from the Beav store dir). Requires the Beav desktop app running locally.',
+      'Save previously collected note objects into the local 小蓝书 knowledge base (POST /api/knowledge/xhs/v2/entries with the per-install token read from the 小蓝书 store dir). Requires the 小蓝书 desktop app running locally.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1098,7 +1098,7 @@ const TOOLS = [
 ];
 
 function cliExists() {
-  if (process.env.BEAV_XHS_MCP_CLI) return true;
+  if (process.env.XIAOLANSHU_XHS_MCP_CLI) return true;
   try {
     return fs.existsSync(findXhsCli());
   } catch {
@@ -1189,7 +1189,7 @@ async function callTool(name, args = {}) {
     }
     case 'xhs_hot': {
       if (!useBackendApi()) {
-        throw new Error('xhs_hot requires the backend API (xiaohongshu-cli). Install it with `uv tool install xiaohongshu-cli`, log in via `xhs login --qrcode`, or set BEAV_XHS_MCP_BACKEND=browser for page-based tools only.');
+        throw new Error('xhs_hot requires the backend API (xiaohongshu-cli). Install it with `uv tool install xiaohongshu-cli`, log in via `xhs login --qrcode`, or set XIAOLANSHU_XHS_MCP_BACKEND=browser for page-based tools only.');
       }
       const category = String(args.category || 'food');
       const limit = clampLimit(args.limit, 20);
@@ -1201,7 +1201,7 @@ async function callTool(name, args = {}) {
       const collected = await backendCollectSummaries(summaries, {
         includeComments: args.includeComments === true,
         commentLimit: args.commentLimit ?? 50,
-        saveToBeav: false,
+        saveToXiaolanshu: false,
       });
       return { category, source: 'backend-api', ...collected };
     }
@@ -1238,7 +1238,7 @@ async function callTool(name, args = {}) {
         return backendCollectSummaries(summaries, {
           includeComments: args.includeComments === true,
           commentLimit: args.commentLimit ?? 50,
-          saveToBeav: args.saveToBeav === true,
+          saveToXiaolanshu: args.saveToXiaolanshu === true,
         });
       }
       const searchUrl = `https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(keyword)}&source=web_explore_feed`;
@@ -1252,7 +1252,7 @@ async function callTool(name, args = {}) {
       return collectFromLinks(links, {
         includeComments: args.includeComments === true,
         commentLimit: args.commentLimit ?? 50,
-        saveToBeav: args.saveToBeav === true,
+        saveToXiaolanshu: args.saveToXiaolanshu === true,
       });
     }
     case 'xhs_collect_blogger': {
@@ -1286,7 +1286,7 @@ async function callTool(name, args = {}) {
         return backendCollectSummaries(summaries.slice(0, limit), {
           includeComments: args.includeComments === true,
           commentLimit: args.commentLimit ?? 50,
-          saveToBeav: args.saveToBeav === true,
+          saveToXiaolanshu: args.saveToXiaolanshu === true,
         });
       }
       await browser.navigate(profileUrl, 2000);
@@ -1299,13 +1299,13 @@ async function callTool(name, args = {}) {
       return collectFromLinks(links, {
         includeComments: args.includeComments === true,
         commentLimit: args.commentLimit ?? 50,
-        saveToBeav: args.saveToBeav === true,
+        saveToXiaolanshu: args.saveToXiaolanshu === true,
       });
     }
     case 'xhs_save_notes': {
       const notes = Array.isArray(args.notes) ? args.notes : [];
       if (notes.length === 0) throw new Error('notes array is required');
-      return saveNotesToBeav(notes);
+      return saveNotesToXiaolanshu(notes);
     }
     default:
       throw new Error(`Unknown tool: ${name}`);

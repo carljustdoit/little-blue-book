@@ -1,12 +1,12 @@
-# Beav XHS MCP
+# 小蓝书 XHS MCP
 
 Standalone, read-only Xiaohongshu collection MCP server for the personal
-Beav fork (non-commercial use only, see `../LICENSE`). It ports the
+小蓝书 fork (non-commercial use only, see `../LICENSE`). It ports the
 extension's collection logic (`Plugin/src/background.js` extractors +
 `Plugin/src/xhsBridge.js` response capture) to a zero-dependency
 Node ≥ 22 stdio MCP server that drives an **isolated** Chrome profile
-over CDP. No Beav desktop app or browser extension required for
-collection; optionally saves into Beav's token-protected knowledge API.
+over CDP. No 小蓝书 desktop app or browser extension required for
+collection; optionally saves into 小蓝书's token-protected knowledge API.
 
 ## Tools
 
@@ -18,7 +18,7 @@ collection; optionally saves into Beav's token-protected knowledge API.
 | `xhs_collect_keyword` | Search + visit each note (1.5–3.5s randomized throttle, max 50) |
 | `xhs_collect_blogger` | Blogger profile feed → note details (throttled) |
 | `xhs_hot` | Hot/trending notes by category (backend API: fashion/food/cosmetics/movie/career/love/home/gaming/travel/fitness) |
-| `xhs_save_notes` | Ingest collected notes into Beav knowledge (`/api/knowledge/xhs/v2/entries`, token auto-read) |
+| `xhs_save_notes` | Ingest collected notes into 小蓝书 knowledge (`/api/knowledge/xhs/v2/entries`, token auto-read) |
 
 ## Backend API mode (default when `xhs` CLI is installed)
 
@@ -39,12 +39,12 @@ Login safety — read this before running any `xhs` command yourself:
   `~/.xiaohongshu-cli/cookies.json`, mode 0600, 7-day TTL).
 - This MCP pre-checks that file and refuses backend calls when it is
   missing/stale, and always invokes the CLI with
-  `--cookie-source beav-none` so any extraction attempt (including the
+  `--cookie-source xiaolanshu-none` so any extraction attempt (including the
   CLI's session-expired force-refresh) fails closed without touching
   the Keychain or your daily browser.
-- Set `BEAV_XHS_MCP_BACKEND=browser` to disable the backend entirely
+- Set `XIAOLANSHU_XHS_MCP_BACKEND=browser` to disable the backend entirely
   (page-based collection only), or `=api` to require it.
-  `BEAV_XHS_MCP_CLI` overrides the CLI path.
+  `XIAOLANSHU_XHS_MCP_CLI` overrides the CLI path.
 
 Read-only by design: no liking, commenting, following or posting.
 Collection mirrors the extension: search-page scrolling for links,
@@ -60,9 +60,9 @@ Requires Node ≥ 22 and Chrome/Chromium/Edge/Brave installed.
 // MCP client config (e.g. Codex / Claude Code), adjust the path:
 {
   "mcpServers": {
-    "beav-xhs": {
+    "xiaolanshu-xhs": {
       "command": "node",
-      "args": ["/absolute/path/to/Beav/xhs-mcp/server.mjs"],
+      "args": ["/absolute/path/to/xiaolanshu/xhs-mcp/server.mjs"],
       "env": {}
     }
   }
@@ -70,17 +70,17 @@ Requires Node ≥ 22 and Chrome/Chromium/Edge/Brave installed.
 ```
 
 First use: call `xhs_status`. A Chrome window opens with a **separate
-profile** (`~/Library/Application Support/Beav XHS MCP/profile` on
+profile** (`~/Library/Application Support/小蓝书 XHS MCP/profile` on
 macOS — not your daily Chrome profile). Scan the QR code to log in
 once; the session persists there. Then call the collection tools.
 
 Optional env:
 
-- `BEAV_XHS_MCP_PROFILE` — browser profile dir override
-- `BEAV_XHS_MCP_CHROME` — browser executable override
-- `BEAV_XHS_MCP_HEADLESS=1` — headless mode (login must be done headed first)
-- `BEAV_XHS_MCP_MIN_INTERVAL_MS` / `BEAV_XHS_MCP_MAX_INTERVAL_MS` — throttle bounds (default 1500/3500)
-- `BEAV_API_BASE_URL` — Beav desktop API base (default `http://127.0.0.1:31937`); token read from the Beav store dir (`local-api-token`, same candidates as the native host) or `BEAV_LOCAL_API_TOKEN`
+- `XIAOLANSHU_XHS_MCP_PROFILE` — browser profile dir override
+- `XIAOLANSHU_XHS_MCP_CHROME` — browser executable override
+- `XIAOLANSHU_XHS_MCP_HEADLESS=1` — headless mode (login must be done headed first)
+- `XIAOLANSHU_XHS_MCP_MIN_INTERVAL_MS` / `XIAOLANSHU_XHS_MCP_MAX_INTERVAL_MS` — throttle bounds (default 1500/3500)
+- `XIAOLANSHU_API_BASE_URL` — 小蓝书 desktop API base (default `http://127.0.0.1:31937`); token read from the 小蓝书 store dir (`local-api-token`, same candidates as the native host) or `XIAOLANSHU_LOCAL_API_TOKEN`
 
 ## Safety notes
 
@@ -90,8 +90,8 @@ Optional env:
   the platform's terms and applicable law.
 - The MCP browser profile is isolated from your daily browser, but it
   shares your IP. Keep limits small (≤10 per run to start).
-- `xhs_save_notes` / `saveToBeav` only talk to the loopback Beav API
-  with the per-install token; they fail cleanly when Beav is closed.
+- `xhs_save_notes` / `saveToXiaolanshu` only talk to the loopback 小蓝书 API
+  with the per-install token; they fail cleanly when 小蓝书 is closed.
 
 ## Test
 

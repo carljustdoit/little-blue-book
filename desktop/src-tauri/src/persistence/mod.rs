@@ -266,8 +266,13 @@ pub(crate) fn apply_workspace_hydration_snapshot(
     sync_redclaw_job_definitions(store);
 }
 
-const CURRENT_STORE_DIR_NAME: &str = "Beav Personal Test";
-const CURRENT_STORE_FILE_NAME: &str = "beav-state.json";
+const CURRENT_STORE_DIR_NAME: &str = "小蓝书";
+// Personal fork renamed the product to 小蓝书. The store lives under
+// config_dir(); on launch, migrate the previous directory and state
+// file name (and rewrite absolute paths stored inside the state file).
+const PREVIOUS_STORE_DIR_NAME: &str = "Beav Personal Test";
+const PREVIOUS_STORE_FILE_NAME: &str = "beav-state.json";
+const CURRENT_STORE_FILE_NAME: &str = "xiaolanshu-state.json";
 const LEGACY_REDBOX_STORE_DIR_NAME: &str = "RedBox";
 const LEGACY_REDBOX_STORE_FILE_NAME: &str = "redbox-state.json";
 
@@ -289,9 +294,47 @@ fn select_store_path(base: &Path) -> PathBuf {
     current_path
 }
 
+fn migrate_store_dir(base: &Path) {
+    let old_dir = base.join(PREVIOUS_STORE_DIR_NAME);
+    let new_dir = base.join(CURRENT_STORE_DIR_NAME);
+    let old_state = old_dir.join(PREVIOUS_STORE_FILE_NAME);
+    let new_state = new_dir.join(CURRENT_STORE_FILE_NAME);
+    let mut dir_renamed = false;
+    if old_state.exists() && !new_state.exists() {
+        if new_dir.exists() {
+            let _ = fs::remove_dir_all(&new_dir);
+        }
+        if fs::rename(&old_dir, &new_dir).is_ok() {
+            dir_renamed = true;
+        }
+    }
+    // Rename the previous state file inside the (possibly just-moved) dir.
+    let previous_in_new = new_dir.join(PREVIOUS_STORE_FILE_NAME);
+    if previous_in_new.exists() && !new_state.exists() {
+        let _ = fs::rename(&previous_in_new, &new_state);
+    }
+    if !dir_renamed {
+        return;
+    }
+    // Settings inside the state file may hold absolute paths under the old
+    // store dir (workspace root etc.). Rewrite the prefix best-effort,
+    // covering both raw and JSON-escaped (Windows) spellings.
+    if let Ok(text) = fs::read_to_string(&new_state) {
+        let old_text = old_dir.display().to_string();
+        let new_text = new_dir.display().to_string();
+        let rewritten = text
+            .replace(&old_text, &new_text)
+            .replace(&old_text.replace('\\', "\\\\"), &new_text.replace('\\', "\\\\"));
+        if rewritten != text {
+            let _ = fs::write(&new_state, rewritten);
+        }
+    }
+}
+
 pub fn build_store_path() -> PathBuf {
     let base = config_dir()
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    migrate_store_dir(&base);
     let path = base.join(CURRENT_STORE_DIR_NAME).join(CURRENT_STORE_FILE_NAME);
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
@@ -1596,11 +1639,11 @@ mod tests {
     }
 
     #[test]
-    fn select_store_path_uses_beav_for_new_users() {
+    fn select_store_path_uses_xiaolanshu_for_new_users() {
         let base = temp_config_base("new-user");
         let selected = select_store_path(&base);
 
-        assert_eq!(selected, base.join("Beav").join("beav-state.json"));
+        assert_eq!(selected, base.join("小蓝书").join("xiaolanshu-state.json"));
     }
 
     #[test]

@@ -711,7 +711,7 @@ select {
   filter: drop-shadow(0 1px 1px rgb(151 60 52 / 0.28));
 }
 
-[data-brand='beav'] .app-founder-sponsor-button {
+[data-brand='xiaolanshu'] .app-founder-sponsor-button {
   --founder-sponsor-shadow-rest:
     0 14px 30px -20px rgb(var(--color-accent-primary) / 0.68),
     0 0 0 1px rgb(255 255 255 / 0.32) inset,
@@ -728,7 +728,7 @@ select {
   box-shadow: var(--founder-sponsor-shadow-rest);
 }
 
-[data-brand='beav'] .app-founder-sponsor-button:hover {
+[data-brand='xiaolanshu'] .app-founder-sponsor-button:hover {
   color: rgb(76 40 12 / 1);
   border-color: rgb(var(--color-accent-primary) / 0.76);
   box-shadow:
@@ -737,7 +737,7 @@ select {
     0 1px 0 rgb(255 255 255 / 0.62) inset;
 }
 
-[data-brand='beav'] .app-founder-sponsor-button[data-active='true'] {
+[data-brand='xiaolanshu'] .app-founder-sponsor-button[data-active='true'] {
   color: rgb(255 250 244 / 0.98);
   background:
     radial-gradient(circle at 18% 16%, rgb(255 244 231 / 0.26), transparent 30%),
@@ -749,7 +749,7 @@ select {
     0 1px 0 rgb(255 255 255 / 0.18) inset;
 }
 
-[data-brand='beav'] .app-founder-sponsor-button[data-active='true']:hover {
+[data-brand='xiaolanshu'] .app-founder-sponsor-button[data-active='true']:hover {
   color: rgb(255 250 244 / 1);
   border-color: rgb(var(--color-accent-muted) / 0.82);
   box-shadow:
@@ -758,7 +758,7 @@ select {
     0 1px 0 rgb(255 255 255 / 0.22) inset;
 }
 
-[data-brand='beav'] .app-founder-sponsor-button[data-active='true'] > svg {
+[data-brand='xiaolanshu'] .app-founder-sponsor-button[data-active='true'] > svg {
   color: rgb(255 226 190 / 1);
   filter: drop-shadow(0 1px 1px rgb(58 47 42 / 0.38));
 }
@@ -1149,13 +1149,13 @@ select {
     0 1px 0 rgb(255 255 255 / 0.32) inset;
 }
 
-[data-brand='beav'] .app-founder-sponsor-backdrop {
+[data-brand='xiaolanshu'] .app-founder-sponsor-backdrop {
   background: rgb(31 26 23 / 0.36);
   backdrop-filter: blur(12px) saturate(1.02);
   -webkit-backdrop-filter: blur(12px) saturate(1.02);
 }
 
-[data-brand='beav'] .app-founder-sponsor-panel {
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel {
   color: rgb(var(--color-text-primary));
   background:
     radial-gradient(circle at 18% 0%, rgb(var(--color-accent-muted) / 0.13), transparent 34%),
@@ -1166,56 +1166,56 @@ select {
     0 0 0 1px rgb(255 250 244 / 0.58) inset;
 }
 
-[data-brand='beav'] .app-founder-sponsor-header,
-[data-brand='beav'] .app-founder-sponsor-body {
+[data-brand='xiaolanshu'] .app-founder-sponsor-header,
+[data-brand='xiaolanshu'] .app-founder-sponsor-body {
   background: transparent;
 }
 
-[data-brand='beav'] .app-founder-sponsor-header h2,
-[data-brand='beav'] .app-founder-sponsor-benefit-heading,
-[data-brand='beav'] .app-founder-sponsor-benefit-tile .text-\[\#211c17\],
-[data-brand='beav'] .app-founder-member-card .text-\[\#2a2118\] {
+[data-brand='xiaolanshu'] .app-founder-sponsor-header h2,
+[data-brand='xiaolanshu'] .app-founder-sponsor-benefit-heading,
+[data-brand='xiaolanshu'] .app-founder-sponsor-benefit-tile .text-\[\#211c17\],
+[data-brand='xiaolanshu'] .app-founder-member-card .text-\[\#2a2118\] {
   color: rgb(var(--color-text-primary));
 }
 
-[data-brand='beav'] .app-founder-sponsor-header .text-\[\#7c746c\],
-[data-brand='beav'] .app-founder-sponsor-benefit-tile .text-\[\#80776f\],
-[data-brand='beav'] .app-founder-member-card .text-\[\#8a8178\],
-[data-brand='beav'] .app-founder-member-card .text-\[\#7f7468\],
-[data-brand='beav'] .app-founder-sponsor-panel .text-\[\#9a9289\] {
+[data-brand='xiaolanshu'] .app-founder-sponsor-header .text-\[\#7c746c\],
+[data-brand='xiaolanshu'] .app-founder-sponsor-benefit-tile .text-\[\#80776f\],
+[data-brand='xiaolanshu'] .app-founder-member-card .text-\[\#8a8178\],
+[data-brand='xiaolanshu'] .app-founder-member-card .text-\[\#7f7468\],
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .text-\[\#9a9289\] {
   color: rgb(var(--color-text-secondary));
 }
 
-[data-brand='beav'] .app-founder-sponsor-panel .text-\[\#8a6a35\],
-[data-brand='beav'] .app-founder-sponsor-panel .text-\[\#b87519\],
-[data-brand='beav'] .app-founder-sponsor-panel .text-\[\#a86618\] {
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .text-\[\#8a6a35\],
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .text-\[\#b87519\],
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .text-\[\#a86618\] {
   color: rgb(var(--color-accent-hover));
 }
 
-[data-brand='beav'] .app-founder-sponsor-panel .border-\[\#e6c78e\],
-[data-brand='beav'] .app-founder-sponsor-panel .border-\[\#e4d5bd\],
-[data-brand='beav'] .app-founder-sponsor-panel .border-\[\#eadcc6\] {
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .border-\[\#e6c78e\],
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .border-\[\#e4d5bd\],
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .border-\[\#eadcc6\] {
   border-color: rgb(var(--color-border));
 }
 
-[data-brand='beav'] .app-founder-sponsor-panel .bg-\[\#fff7e6\],
-[data-brand='beav'] .app-founder-sponsor-panel .bg-white\/66,
-[data-brand='beav'] .app-founder-sponsor-panel .bg-white\/78,
-[data-brand='beav'] .app-founder-sponsor-panel .bg-white\/80 {
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .bg-\[\#fff7e6\],
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .bg-white\/66,
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .bg-white\/78,
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .bg-white\/80 {
   background-color: rgb(var(--color-surface-secondary) / 0.72);
 }
 
-[data-brand='beav'] .app-founder-sponsor-panel .hover\:bg-\[\#f4eadb\]:hover,
-[data-brand='beav'] .app-founder-sponsor-panel .hover\:bg-\[\#fffaf2\]:hover {
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .hover\:bg-\[\#f4eadb\]:hover,
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .hover\:bg-\[\#fffaf2\]:hover {
   background-color: rgb(var(--color-accent-primary) / 0.10);
 }
 
-[data-brand='beav'] .app-founder-sponsor-panel .hover\:text-\[\#2b241d\]:hover,
-[data-brand='beav'] .app-founder-sponsor-panel .hover\:text-\[\#27211b\]:hover {
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .hover\:text-\[\#2b241d\]:hover,
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .hover\:text-\[\#27211b\]:hover {
   color: rgb(var(--color-text-primary));
 }
 
-[data-brand='beav'] .app-founder-sponsor-panel .app-founder-sponsor-modal-icon {
+[data-brand='xiaolanshu'] .app-founder-sponsor-panel .app-founder-sponsor-modal-icon {
   color: rgb(var(--color-accent-primary));
   background:
     radial-gradient(circle at 38% 26%, rgb(255 250 244 / 0.94), rgb(var(--color-surface-secondary) / 0.9) 58%, rgb(var(--color-accent-muted) / 0.22)),
@@ -1226,14 +1226,14 @@ select {
     0 0 0 1px rgb(255 250 244 / 0.62) inset;
 }
 
-[data-brand='beav'] .app-founder-sponsor-lifetime-badge {
+[data-brand='xiaolanshu'] .app-founder-sponsor-lifetime-badge {
   color: rgb(var(--color-accent-hover));
   background: rgb(var(--color-accent-primary) / 0.10);
   border-color: rgb(var(--color-accent-primary) / 0.34);
 }
 
-[data-brand='beav'] .app-founder-member-card,
-[data-brand='beav'] .app-founder-sponsor-value-hero {
+[data-brand='xiaolanshu'] .app-founder-member-card,
+[data-brand='xiaolanshu'] .app-founder-sponsor-value-hero {
   border-color: rgb(var(--color-accent-primary) / 0.28);
   background:
     radial-gradient(circle at 18% 0%, rgb(var(--color-accent-muted) / 0.22), transparent 38%),
@@ -1243,8 +1243,8 @@ select {
     0 1px 0 rgb(255 250 244 / 0.68) inset;
 }
 
-[data-brand='beav'] .app-founder-member-card-icon,
-[data-brand='beav'] .app-founder-member-refresh {
+[data-brand='xiaolanshu'] .app-founder-member-card-icon,
+[data-brand='xiaolanshu'] .app-founder-member-refresh {
   color: rgb(var(--color-accent-primary));
   border-color: rgb(var(--color-accent-primary) / 0.26);
   background: rgb(var(--color-background) / 0.62);
@@ -1253,32 +1253,32 @@ select {
     0 0 0 1px rgb(255 250 244 / 0.56) inset;
 }
 
-[data-brand='beav'] .app-founder-member-refresh:hover {
+[data-brand='xiaolanshu'] .app-founder-member-refresh:hover {
   color: rgb(var(--color-accent-hover));
   background: rgb(var(--color-accent-primary) / 0.10);
   border-color: rgb(var(--color-accent-primary) / 0.38);
 }
 
-[data-brand='beav'] .app-founder-sponsor-tile-icon--gold,
-[data-brand='beav'] .app-founder-sponsor-tile-icon--purple {
+[data-brand='xiaolanshu'] .app-founder-sponsor-tile-icon--gold,
+[data-brand='xiaolanshu'] .app-founder-sponsor-tile-icon--purple {
   color: rgb(var(--color-accent-primary));
 }
 
-[data-brand='beav'] .app-founder-sponsor-tile-icon--green,
-[data-brand='beav'] .app-founder-sponsor-tile-icon--blue,
-[data-brand='beav'] .app-founder-sponsor-tile-icon--cyan {
+[data-brand='xiaolanshu'] .app-founder-sponsor-tile-icon--green,
+[data-brand='xiaolanshu'] .app-founder-sponsor-tile-icon--blue,
+[data-brand='xiaolanshu'] .app-founder-sponsor-tile-icon--cyan {
   color: rgb(var(--color-status-success));
 }
 
-[data-brand='beav'] .app-founder-sponsor-heading-line {
+[data-brand='xiaolanshu'] .app-founder-sponsor-heading-line {
   background: linear-gradient(90deg, transparent, rgb(var(--color-border) / 0.96), transparent);
 }
 
-[data-brand='beav'] .app-founder-sponsor-heading-dot {
+[data-brand='xiaolanshu'] .app-founder-sponsor-heading-dot {
   background: rgb(var(--color-accent-primary) / 0.58);
 }
 
-[data-brand='beav'] .app-founder-sponsor-price {
+[data-brand='xiaolanshu'] .app-founder-sponsor-price {
   color: #87520f;
   background: linear-gradient(180deg, #b77520 0%, #7b4308 52%, #b8792b 100%);
   -webkit-background-clip: text;
@@ -1286,33 +1286,33 @@ select {
   text-shadow: 0 16px 28px rgb(139 83 18 / 0.18);
 }
 
-[data-brand='beav'] .app-founder-sponsor-points-card {
+[data-brand='xiaolanshu'] .app-founder-sponsor-points-card {
   border-color: rgb(var(--color-border));
   background: rgb(var(--color-background) / 0.62);
 }
 
-[data-brand='beav'] .app-founder-sponsor-points-ribbon,
-[data-brand='beav'] .app-founder-sponsor-points-pill,
-[data-brand='beav'] .app-founder-sponsor-primary-action {
+[data-brand='xiaolanshu'] .app-founder-sponsor-points-ribbon,
+[data-brand='xiaolanshu'] .app-founder-sponsor-points-pill,
+[data-brand='xiaolanshu'] .app-founder-sponsor-primary-action {
   background: linear-gradient(180deg, #F2A66A 0%, #E58A4C 56%, #B96634 100%);
   color: #fffaf4;
 }
 
-[data-brand='beav'] .app-founder-sponsor-points-card .text-\[\#f06a2f\],
-[data-brand='beav'] .app-founder-sponsor-points-card .text-\[\#f05b2f\] {
+[data-brand='xiaolanshu'] .app-founder-sponsor-points-card .text-\[\#f06a2f\],
+[data-brand='xiaolanshu'] .app-founder-sponsor-points-card .text-\[\#f05b2f\] {
   color: rgb(var(--color-accent-primary));
 }
 
-[data-brand='beav'] .app-founder-sponsor-points-number {
+[data-brand='xiaolanshu'] .app-founder-sponsor-points-number {
   color: #ee4b21;
   text-shadow: 0 12px 22px rgb(222 75 28 / 0.12);
 }
 
-[data-brand='beav'] .app-founder-sponsor-points-card .text-\[\#5b4030\] {
+[data-brand='xiaolanshu'] .app-founder-sponsor-points-card .text-\[\#5b4030\] {
   color: rgb(var(--color-text-primary));
 }
 
-[data-brand='beav'] .app-founder-sponsor-primary-action {
+[data-brand='xiaolanshu'] .app-founder-sponsor-primary-action {
   box-shadow:
     0 18px 34px -24px rgb(58 47 42 / 0.64),
     0 1px 0 rgb(255 255 255 / 0.24) inset;
@@ -1433,7 +1433,7 @@ select {
   border-color: rgb(245 158 11 / 0.28);
 }
 
-[data-brand='beav'][data-theme='dark'] .app-founder-sponsor-button {
+[data-brand='xiaolanshu'][data-theme='dark'] .app-founder-sponsor-button {
   --founder-sponsor-shadow-rest:
     0 14px 32px -24px rgb(0 0 0 / 0.58),
     0 0 0 1px rgb(var(--color-accent-primary) / 0.08) inset;
@@ -1448,12 +1448,12 @@ select {
   box-shadow: var(--founder-sponsor-shadow-rest);
 }
 
-[data-brand='beav'][data-theme='dark'] .app-founder-sponsor-button:hover {
+[data-brand='xiaolanshu'][data-theme='dark'] .app-founder-sponsor-button:hover {
   color: rgb(var(--color-text-primary));
   border-color: rgb(var(--color-accent-primary) / 0.38);
 }
 
-[data-brand='beav'][data-theme='dark'] .app-founder-sponsor-button[data-active='true'] {
+[data-brand='xiaolanshu'][data-theme='dark'] .app-founder-sponsor-button[data-active='true'] {
   color: rgb(var(--color-primary-text));
   background:
     radial-gradient(circle at 18% 16%, rgb(var(--color-accent-muted) / 0.22), transparent 30%),
@@ -1465,7 +1465,7 @@ select {
     0 1px 0 rgb(255 255 255 / 0.12) inset;
 }
 
-[data-brand='beav'][data-theme='dark'] .app-founder-sponsor-panel {
+[data-brand='xiaolanshu'][data-theme='dark'] .app-founder-sponsor-panel {
   background:
     radial-gradient(circle at 18% 0%, rgb(var(--color-accent-primary) / 0.12), transparent 34%),
     linear-gradient(180deg, rgb(var(--color-background) / 0.98), rgb(var(--color-surface-primary) / 0.98));
@@ -1475,8 +1475,8 @@ select {
     0 0 0 1px rgb(255 250 244 / 0.08) inset;
 }
 
-[data-brand='beav'][data-theme='dark'] .app-founder-member-card,
-[data-brand='beav'][data-theme='dark'] .app-founder-sponsor-value-hero {
+[data-brand='xiaolanshu'][data-theme='dark'] .app-founder-member-card,
+[data-brand='xiaolanshu'][data-theme='dark'] .app-founder-sponsor-value-hero {
   border-color: rgb(var(--color-accent-primary) / 0.26);
   background:
     radial-gradient(circle at 18% 0%, rgb(var(--color-accent-primary) / 0.15), transparent 38%),
@@ -1486,9 +1486,9 @@ select {
     0 1px 0 rgb(255 255 255 / 0.06) inset;
 }
 
-[data-brand='beav'][data-theme='dark'] .app-founder-member-card-icon,
-[data-brand='beav'][data-theme='dark'] .app-founder-member-refresh,
-[data-brand='beav'][data-theme='dark'] .app-founder-sponsor-modal-icon {
+[data-brand='xiaolanshu'][data-theme='dark'] .app-founder-member-card-icon,
+[data-brand='xiaolanshu'][data-theme='dark'] .app-founder-member-refresh,
+[data-brand='xiaolanshu'][data-theme='dark'] .app-founder-sponsor-modal-icon {
   color: rgb(var(--color-accent-primary));
   border-color: rgb(var(--color-accent-primary) / 0.26);
   background:
@@ -2989,16 +2989,16 @@ select {
   background-clip: padding-box;
 }
 
-[data-brand='beav'] .redclaw-history-scroll {
+[data-brand='xiaolanshu'] .redclaw-history-scroll {
   scrollbar-color: rgb(var(--color-accent-primary) / 0.34) transparent;
 }
 
-[data-brand='beav'] .redclaw-history-scroll::-webkit-scrollbar-thumb {
+[data-brand='xiaolanshu'] .redclaw-history-scroll::-webkit-scrollbar-thumb {
   background: rgb(var(--color-accent-primary) / 0.32);
   background-clip: padding-box;
 }
 
-[data-brand='beav'] .redclaw-history-scroll::-webkit-scrollbar-thumb:hover {
+[data-brand='xiaolanshu'] .redclaw-history-scroll::-webkit-scrollbar-thumb:hover {
   background: rgb(var(--color-accent-hover) / 0.46);
   background-clip: padding-box;
 }

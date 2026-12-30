@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::State;
 
-const CURRENT_WORKSPACE_DIR_NAME: &str = ".beav";
+const CURRENT_WORKSPACE_DIR_NAME: &str = ".xiaolanshu";
 const LEGACY_REDBOX_WORKSPACE_DIR_NAME: &str = ".redbox";
 const LEGACY_REDCONVERT_WORKSPACE_DIR_NAME: &str = ".redconvert";
 
@@ -24,7 +24,7 @@ pub(crate) fn store_root(state: &State<'_, AppState>) -> Result<PathBuf, String>
 pub(crate) fn preferred_workspace_dir() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
-        .join("Beav Personal Test")
+        .join("小蓝书")
         .join("workspace")
 }
 

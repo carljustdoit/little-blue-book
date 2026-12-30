@@ -1,5 +1,5 @@
 {
-  "defaultVariant": "beav",
+  "defaultVariant": "xiaolanshu",
   "variants": {
     "redbox": {
       "displayName": "RedBox",
@@ -204,25 +204,33 @@
         }
       }
     },
-    "beav": {
-      "displayName": "Beav",
-      "aiDisplayName": "Beav",
-      "cargoPackageName": "beav",
-      "windowTitle": "Beav",
-      "identifier": "com.redconvert.beav",
-      "htmlTitle": "Beav",
-      "tagline": "AI content workspace",
+    "xiaolanshu": {
+      "displayName": "小蓝书",
+      "aiDisplayName": "小蓝书",
+      "cargoPackageName": "xiaolanshu",
+      "windowTitle": "小蓝书",
+      "identifier": "com.carl.xiaolanshu",
+      "htmlTitle": "小蓝书",
+      "tagline": "小红书市场调查工作台",
       "downloadUrl": "",
       "founderXHandle": "@JambaHailar",
       "founderXUrl": "https://x.com/JambaHailar",
       "developerWechatQrSrc": "/branding/developer-wechat-qr.jpg",
-      "visibleSettingsTabs": ["ai", "general", "platforms", "skills", "mcp", "profile", "tools"],
+      "visibleSettingsTabs": [
+        "ai",
+        "general",
+        "platforms",
+        "skills",
+        "mcp",
+        "profile",
+        "tools"
+      ],
       "appIcon": {
-        "png": "branding/variants/beav/icons/icon.png",
-        "icns": "branding/variants/beav/icons/icon.icns",
-        "ico": "branding/variants/beav/icons/icon.ico"
+        "png": "branding/variants/xiaolanshu/icons/icon.png",
+        "icns": "branding/variants/xiaolanshu/icons/icon.icns",
+        "ico": "branding/variants/xiaolanshu/icons/icon.ico"
       },
-      "logo": "branding/variants/beav/logo.png",
+      "logo": "branding/variants/xiaolanshu/logo.png",
       "theme": {
         "light": {
           "background": "246 239 230",

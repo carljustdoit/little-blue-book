@@ -7,12 +7,13 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 const serverPath = fileURLToPath(new URL('../server.mjs', import.meta.url));
-const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'beav-xhs-mcp-test-'));
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaolanshu-xhs-mcp-test-'));
 const child = spawn(process.execPath, [serverPath], {
   env: {
     ...process.env,
-    BEAV_XHS_MCP_PROFILE: path.join(tmpRoot, 'profile'),
-    BEAV_XHS_MCP_HEADLESS: '1',
+    XIAOLANSHU_XHS_MCP_PROFILE: path.join(tmpRoot, 'profile'),
+    XIAOLANSHU_XHS_MCP_HEADLESS: '1',
+    XIAOLANSHU_XHS_MCP_BACKEND: 'browser',
   },
   stdio: ['pipe', 'pipe', 'pipe'],
 });
@@ -53,7 +54,7 @@ try {
     capabilities: {},
     clientInfo: { name: 'smoke-test', version: '0.0.1' },
   });
-  assert.equal(init.result.serverInfo.name, 'beav-xhs-mcp');
+  assert.equal(init.result.serverInfo.name, 'xiaolanshu-xhs-mcp');
   notify('notifications/initialized');
 
   const list = await call('tools/list');
@@ -62,6 +63,7 @@ try {
     'xhs_collect_blogger',
     'xhs_collect_keyword',
     'xhs_get_note',
+    'xhs_hot',
     'xhs_save_notes',
     'xhs_search',
     'xhs_status',
@@ -71,11 +73,11 @@ try {
   const status = await call('tools/call', { name: 'xhs_status', arguments: {} });
   assert.equal(status.result.isError, false, JSON.stringify(status.result).slice(0, 500));
   const statusBody = JSON.parse(status.result.content[0].text);
-  assert.equal(statusBody.browserRunning, true);
+  assert.equal(statusBody.browser?.running, true);
   console.log('xhs_status ok:', JSON.stringify({
-    loginLikely: statusBody.loginLikely,
-    looksLikeLogin: statusBody.looksLikeLogin,
-    url: statusBody.currentUrl,
+    loginLikely: statusBody.browser?.loginLikely,
+    looksLikeLogin: statusBody.browser?.looksLikeLogin,
+    url: statusBody.browser?.currentUrl,
   }));
 
   const search = await call('tools/call', {

@@ -7,7 +7,7 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 const serverPath = fileURLToPath(new URL('../server.mjs', import.meta.url));
-const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'beav-xhs-mcp-backend-test-'));
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaolanshu-xhs-mcp-backend-test-'));
 const fakeHome = path.join(tmpRoot, 'home');
 const cookieDir = path.join(fakeHome, '.xiaohongshu-cli');
 fs.mkdirSync(cookieDir, { recursive: true });
@@ -37,11 +37,11 @@ const child = spawn(process.execPath, [serverPath], {
   env: {
     ...process.env,
     HOME: fakeHome,
-    BEAV_XHS_MCP_CLI: stubPath,
-    BEAV_XHS_MCP_BACKEND: 'api',
+    XIAOLANSHU_XHS_MCP_CLI: stubPath,
+    XIAOLANSHU_XHS_MCP_BACKEND: 'api',
     XHS_STUB_LOG: stubLog,
-    BEAV_XHS_MCP_MIN_INTERVAL_MS: '1',
-    BEAV_XHS_MCP_MAX_INTERVAL_MS: '2',
+    XIAOLANSHU_XHS_MCP_MIN_INTERVAL_MS: '1',
+    XIAOLANSHU_XHS_MCP_MAX_INTERVAL_MS: '2',
   },
   stdio: ['pipe', 'pipe', 'pipe'],
 });
@@ -106,12 +106,12 @@ try {
   assert.ok(calls.length >= 5, `expected stub calls, got ${calls.length}`);
   for (const args of calls) {
     assert.equal(args[0], '--cookie-source');
-    assert.equal(args[1], 'beav-none', `extraction must stay disabled: ${args.join(' ')}`);
+    assert.equal(args[1], 'xiaolanshu-none', `extraction must stay disabled: ${args.join(' ')}`);
     assert.ok(args.includes('--json'));
   }
   const subs = calls.map((a) => a.find((x) => ['search', 'read', 'comments', 'hot', 'user-posts', 'status'].includes(x)));
   assert.ok(!subs.some((s) => ['like', 'favorite', 'comment', 'post', 'delete', 'follow'].includes(s)), 'no write commands allowed');
-  console.log(`stub calls ok: ${calls.length} calls, all --cookie-source beav-none, read-only subcommands only`);
+  console.log(`stub calls ok: ${calls.length} calls, all --cookie-source xiaolanshu-none, read-only subcommands only`);
 } finally {
   child.kill('SIGKILL');
   fs.rmSync(tmpRoot, { recursive: true, force: true });
