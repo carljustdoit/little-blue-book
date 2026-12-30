@@ -124,7 +124,7 @@ export type KnowledgeTypeFilter =
     | 'docs';
 export type KnowledgeBackendKind = 'redbook-note' | 'link-article' | 'wechat-article' | 'zhihu-answer' | 'zhihu-article' | 'youtube-video' | 'document-source';
 
-export type KnowledgeSortOrder = 'updated-desc' | 'created-desc' | 'title-asc';
+export type KnowledgeSortOrder = 'updated-desc' | 'created-desc' | 'title-asc' | 'likes-desc' | 'collects-desc' | 'comments-desc';
 
 export interface DocumentKnowledgeSource {
     id: string;
@@ -192,6 +192,9 @@ export interface KnowledgeCatalogSummary {
     status?: string;
     sampleFiles: string[];
     fileCount: number;
+    likes: number;
+    collects: number;
+    commentsCount: number;
     visualSearchSummary?: string;
     visualSearchPath?: string;
     visualSearchPage?: number;
@@ -321,8 +324,9 @@ export const catalogSummaryToNote = (item: KnowledgeCatalogSummary): Note => ({
     transcript: item.hasTranscript ? '' : undefined,
     transcriptionStatus: item.status as Note['transcriptionStatus'],
     stats: {
-        likes: 0,
-        collects: undefined,
+        likes: item.likes || 0,
+        collects: item.collects || undefined,
+        comments: item.commentsCount || undefined,
     },
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,

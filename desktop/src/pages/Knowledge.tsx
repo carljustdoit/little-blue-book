@@ -8,7 +8,7 @@ import { hasRenderableAssetUrl, resolveAssetUrl } from '../utils/pathManager';
 import { SAFE_REMARK_PLUGINS } from '../utils/markdownRemarkPlugins';
 import { buildRedClawAuthoringMessage } from '../utils/redclawAuthoring';
 import { appAlert, appConfirm } from '../utils/appDialogs';
-import { formatTimestampDateTime } from '../utils/time';
+import { formatTimestampDate, formatTimestampDateTime } from '../utils/time';
 import { SelectMenu } from '../components/ui/SelectMenu';
 import { CaptureJobsBar } from '../features/capture/CaptureJobsBar';
 import { APP_BRAND } from '../config/brand';
@@ -46,6 +46,9 @@ import {
 const GLOBAL_KNOWLEDGE_SEARCH_EVENT = 'redbox:global-knowledge-search';
 const GLOBAL_KNOWLEDGE_SEARCH_STORAGE_KEY = 'redbox:global-knowledge-search-query';
 const KNOWLEDGE_SORT_OPTIONS = [
+    { value: 'likes-desc', label: '点赞最高' },
+    { value: 'collects-desc', label: '收藏最高' },
+    { value: 'comments-desc', label: '评论最多' },
     { value: 'updated-desc', label: '最新采集' },
     { value: 'created-desc', label: '笔记时间' },
     { value: 'title-asc', label: '标题 A-Z' },
@@ -161,7 +164,7 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
     const [selectedTag, setSelectedTag] = useState<string | null>(null);
     const [selectedKnowledgeIds, setSelectedKnowledgeIds] = useState<Set<string>>(() => new Set());
     const [isBatchDeleting, setIsBatchDeleting] = useState(false);
-    const [sortOrder, setSortOrder] = useState<KnowledgeSortOrder>('updated-desc');
+    const [sortOrder, setSortOrder] = useState<KnowledgeSortOrder>('likes-desc');
     const [visibleItemCount, setVisibleItemCount] = useState(KNOWLEDGE_RENDER_BATCH_SIZE);
     const [isAllTagsDrawerOpen, setIsAllTagsDrawerOpen] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
@@ -993,6 +996,15 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
         }
 
         return [...filtered].sort((a, b) => {
+            if (sortOrder === 'likes-desc') {
+                return (b.note?.stats?.likes || 0) - (a.note?.stats?.likes || 0) || (b.note?.stats?.collects || 0) - (a.note?.stats?.collects || 0);
+            }
+            if (sortOrder === 'collects-desc') {
+                return (b.note?.stats?.collects || 0) - (a.note?.stats?.collects || 0) || (b.note?.stats?.likes || 0) - (a.note?.stats?.likes || 0);
+            }
+            if (sortOrder === 'comments-desc') {
+                return (b.note?.stats?.comments || 0) - (a.note?.stats?.comments || 0) || (b.note?.stats?.likes || 0) - (a.note?.stats?.likes || 0);
+            }
             if (sortOrder === 'created-desc') {
                 return getSortTimestamp(b.createdAt) - getSortTimestamp(a.createdAt);
             }
@@ -2831,6 +2843,21 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                     }
 
                                     const note = item.note;
+                                    const noteMetaRow = (
+                                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-tertiary">
+                                            {note.author ? <span className="max-w-[160px] truncate">{note.author}</span> : null}
+                                            {note.createdAt ? <span>{formatTimestampDate(note.createdAt)}</span> : null}
+                                            {(note.stats?.likes || 0) > 0 ? (
+                                                <span className="inline-flex items-center gap-1"><Heart className="h-3 w-3" />{formatCompactCount(note.stats.likes)}</span>
+                                            ) : null}
+                                            {(note.stats?.collects || 0) > 0 ? (
+                                                <span className="inline-flex items-center gap-1"><Star className="h-3 w-3" />{formatCompactCount(note.stats.collects || 0)}</span>
+                                            ) : null}
+                                            {(note.stats?.comments || 0) > 0 ? (
+                                                <span className="inline-flex items-center gap-1"><MessageCircle className="h-3 w-3" />{formatCompactCount(note.stats.comments || 0)}</span>
+                                            ) : null}
+                                        </div>
+                                    );
                                     const orderedImages = orderImages(note.images || []);
                                     const coverImage = note.cover || orderedImages[0];
                                     const isTextArticleCard = (item.kind === 'link-article' || item.kind === 'wechat-article' || item.kind === 'zhihu-answer' || item.kind === 'zhihu-article') && !coverImage && !note.video;
@@ -2860,6 +2887,7 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                                     )}>
                                                         {note.title}
                                                     </div>
+                                                    {noteMetaRow}
                                                 </div>
                                             ) : coverImage ? (
                                                 <div
@@ -2919,6 +2947,7 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                             {!isTextArticleCard && (
                                                 <div className="p-4">
                                                     <div className="text-[14px] font-extrabold text-text-primary line-clamp-2 leading-tight tracking-tight group-hover:text-accent-primary transition-colors">{note.title}</div>
+                                                    {noteMetaRow}
                                                 </div>
                                             )}
                                         </button>

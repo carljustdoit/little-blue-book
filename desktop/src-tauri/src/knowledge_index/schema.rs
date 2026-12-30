@@ -77,7 +77,10 @@ pub(crate) fn ensure_catalog_ready(state: &State<'_, AppState>) -> Result<(), St
             item_hash TEXT NOT NULL DEFAULT '',
             indexed_at TEXT NOT NULL DEFAULT '',
             sample_files_json TEXT NOT NULL DEFAULT '[]',
-            file_count INTEGER NOT NULL DEFAULT 0
+            file_count INTEGER NOT NULL DEFAULT 0,
+            likes INTEGER NOT NULL DEFAULT 0,
+            collects INTEGER NOT NULL DEFAULT 0,
+            comments_count INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_knowledge_items_kind_updated
             ON knowledge_items(kind, updated_at DESC, item_id);
@@ -363,6 +366,14 @@ pub(crate) fn ensure_catalog_ready(state: &State<'_, AppState>) -> Result<(), St
     ensure_column(&conn, "knowledge_items", "owner_id", "TEXT")?;
     ensure_column(&conn, "knowledge_items", "author_id", "TEXT")?;
     ensure_column(&conn, "knowledge_items", "author_url", "TEXT")?;
+    ensure_column(&conn, "knowledge_items", "likes", "INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(&conn, "knowledge_items", "collects", "INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(
+        &conn,
+        "knowledge_items",
+        "comments_count",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_knowledge_items_owner_scope ON knowledge_items(workspace_id, scope, owner_type, owner_id, updated_at DESC)",
         [],
