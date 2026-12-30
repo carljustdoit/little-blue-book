@@ -84,3 +84,9 @@ Builtin skills are prompt packs injected into agent sessions (15 upstream + new 
 - The app still contacts official/marketplace/AI services when those features are used; this is not an offline build. The test app remains ad-hoc signed, unnotarized debug, with Homebrew FFmpeg sidecars and the known llhttp compatibility-link fragility.
 - Local same-user processes can still read the token file and app data; the token stops browsers, other extensions and other OS users, not same-user malware. Treat the whole local API as trusted-machine-only.
 - No real accounts, daily browser, or sensitive material were connected during this pass.
+
+## XHS MCP collector (2026-12-30)
+
+The extension collection logic was ported to a standalone zero-dependency MCP server (`xhs-mcp/server.mjs`, Node ≥22, built-in WebSocket CDP): search-page scrolling for visible note links, `__INITIAL_STATE__.noteDetailMap` + DOM for note fields (like/collect counts parsed from 万/亿 display text), captured comment-API responses merged with DOM comments, and the extension's 1.5–3.5s randomized per-note throttle. It drives an isolated Chrome profile (separate from the daily browser) and is read-only.
+
+Verified: MCP handshake/tools, headless browser launch + navigation, logged-out search returns 0 links gracefully, and `xhs_save_notes` ingested a fictional note into the test Beav profile via the token-protected API (200, token auto-read from the store dir). Not verified: real logged-in collection (requires a one-time QR login in the MCP profile by the user), note-detail extraction against live XHS layout, and comment scrolling depth. Respect platform terms; use a test account at low frequency — automated collection can trigger risk controls regardless of throttling.
