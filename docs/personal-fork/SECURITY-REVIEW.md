@@ -15,3 +15,14 @@ Usage analytics and automatic diagnostic uploads default to off when consent is 
 - Build and test on an isolated account and browser profile, and verify data flows and explicit consent at runtime. Do not claim a security guarantee based solely on this review.
 
 The current branch is an initial hardening change, not a completed audit or a ready-to-install product. No account or browser profile has been connected during this work.
+
+## Second hardening pass
+
+- The browser extension no longer requests browser history, bookmarks, top sites, reading list, or sessions. The corresponding browser context methods explicitly report that access is disabled. This removes these browser-context features; it does not remove the workbench's own material library.
+- Requests to the local assistant API with a remote web origin or opaque `null` origin are rejected before routing, including preflights. Local web origins, syntactically valid Chrome extension origins, and clients that omit Origin remain permitted. This is an origin filter, not authentication: another local process or an installed Chrome extension can still access any unauthenticated routes. LAN/browser clients from remote origins may no longer work.
+- The extension still requests all-site access, debugger, tabs, scripting, clipboard, and native messaging; these grant broad powers and are not yet audited. Do not install it in a daily-use browser or connect sensitive accounts pending a detailed review.
+- This source-only prototype is not a verified safe product. AI, updates, collection and external services can still send data out. The current installer's behavior has not been tested.
+
+## Dependency audit (2026-12-30)
+
+`pnpm audit --prod` reported 42 advisories (1 critical, 28 high, 10 moderate, 3 low) for the desktop frontend dependency graph. These are dependency-level findings and have not been individually evaluated for runtime reachability. Examples include cross-spawn, markdown-it, linkify-it, parse5, and extract-zip; the audit reports no patched extract-zip release. Upgrade or replace affected dependencies and retest before treating builds as suitable for sensitive use.

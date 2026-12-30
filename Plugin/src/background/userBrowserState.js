@@ -56,86 +56,27 @@ export async function listBrowserWindows(action = {}) {
 }
 
 export async function searchUserHistory(action = {}) {
-  const query = normalizeStringQuery(action.query, 'getUserHistory');
-  const maxResults = normalizeTargetHistoryLimit(action.limit ?? action.maxResults);
-  const search = { text: query, maxResults };
-  search.startTime = action.from == null ? 0 : parseHistoryDate(action.from, 'from');
-  if (action.to != null) search.endTime = parseHistoryDate(action.to, 'to');
-  const items = await chrome.history.search(search);
-  const entries = items.flatMap(normalizeHistoryEntry);
-  return {
-    success: true,
-    limit: maxResults,
-    targetShape: 'array',
-    entries,
-    history: entries.map(toTargetHistoryEntry),
-    targetHistory: entries.map(toTargetHistoryEntry),
-  };
+  return { success: false, unavailable: true, error: 'Browser history access is disabled in this fork.' };
 }
 
 export async function listUserBookmarks(action = {}) {
-  const limit = normalizeLimit(action.limit ?? action.maxResults, 200, 1, 1000, 'getUserBookmarks');
-  const query = String(action.query || '').trim();
-  const nodes = query
-    ? await chrome.bookmarks.search(query)
-    : flattenBookmarkNodes(await chrome.bookmarks.getTree());
-  return {
-    success: true,
-    bookmarks: nodes.slice(0, limit).map(normalizeBookmarkNode),
-  };
+  return { success: false, unavailable: true, error: 'Browser bookmarks access is disabled in this fork.' };
 }
 
 export async function listTopSites(action = {}) {
-  const limit = normalizeLimit(action.limit ?? action.maxResults, 50, 1, 100, 'getUserTopSites');
-  const sites = await chrome.topSites.get();
-  return {
-    success: true,
-    sites: sites.slice(0, limit).map((site) => ({
-      url: site.url || '',
-      title: site.title || '',
-    })),
-  };
+  return { success: false, unavailable: true, error: 'Browser top sites access is disabled in this fork.' };
 }
 
 export async function listReadingList(action = {}) {
-  if (!chrome.readingList?.query) return { success: true, unavailable: true, entries: [] };
-  const query = {};
-  if (action.url) query.url = String(action.url);
-  if (action.title) query.title = String(action.title);
-  if (typeof action.hasBeenRead === 'boolean') query.hasBeenRead = action.hasBeenRead;
-  const limit = normalizeLimit(action.limit ?? action.maxResults, 100, 1, 500, 'getUserReadingList');
-  const entries = await chrome.readingList.query(query);
-  return {
-    success: true,
-    entries: entries.slice(0, limit).map((entry) => ({
-      url: entry.url || '',
-      title: entry.title || '',
-      hasBeenRead: entry.hasBeenRead === true,
-      creationTime: entry.creationTime ? new Date(entry.creationTime).toISOString() : '',
-      lastUpdateTime: entry.lastUpdateTime ? new Date(entry.lastUpdateTime).toISOString() : '',
-    })),
-  };
+  return { success: false, unavailable: true, error: 'Browser reading list access is disabled in this fork.' };
 }
 
 export async function listRecentlyClosedSessions(action = {}) {
-  const maxResults = normalizeLimit(action.limit ?? action.maxResults, 25, 1, 100, 'getUserSessions');
-  const sessions = await chrome.sessions.getRecentlyClosed({ maxResults });
-  return {
-    success: true,
-    sessions: sessions.map(normalizeClosedSession),
-  };
+  return { success: false, unavailable: true, error: 'Browser sessions access is disabled in this fork.' };
 }
 
 export async function listSessionDevices(action = {}) {
-  const maxResults = normalizeLimit(action.limit ?? action.maxResults, 25, 1, 100, 'getUserSessions');
-  const devices = await chrome.sessions.getDevices({ maxResults });
-  return {
-    success: true,
-    devices: devices.map((device) => ({
-      deviceName: device.deviceName || '',
-      sessions: Array.isArray(device.sessions) ? device.sessions.map(normalizeClosedSession) : [],
-    })),
-  };
+  return { success: false, unavailable: true, error: 'Browser sessions access is disabled in this fork.' };
 }
 
 export async function getUserBrowserContext(action = {}) {

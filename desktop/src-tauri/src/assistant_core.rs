@@ -860,6 +860,25 @@ fn is_allowed_browser_ipc_origin(headers: &HashMap<String, String>) -> bool {
     )
 }
 
+// Block ordinary websites from reaching local APIs, including through CORS
+// preflight. Native clients do not send Origin; the extension needs access to
+// the local knowledge API. Origin is not authentication for local processes.
+fn is_allowed_local_api_origin(headers: &HashMap<String, String>) -> bool {
+    let Some(origin) = headers.get("origin") else {
+        return true;
+    };
+    let Ok(parsed) = url::Url::parse(origin.trim()) else {
+        return false;
+    };
+    match parsed.scheme() {
+        "chrome-extension" => parsed.host_str().is_some_and(|host| {
+            host.len() == 32 && host.bytes().all(|byte| (b'a'..=b'p').contains(&byte))
+        }),
+        "http" | "https" => matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "::1")),
+        _ => false,
+    }
+}
+
 pub(crate) fn execute_assistant_message(
     app: &AppHandle,
     route_kind: &str,
@@ -948,6 +967,13 @@ fn handle_assistant_connection(app: AppHandle, mut stream: TcpStream, addr: Sock
     .unwrap_or_else(|_| AssistantStateRecord::default());
     let (raw_headers, body) = parse_http_request_parts(&request);
     let (method, _path, headers) = parse_http_request_meta(&raw_headers);
+    if !is_allowed_local_api_origin(&headers) {
+        let _ = http_json_response(&mut stream, 403, "Forbidden", json!({
+            "success": false,
+            "error": "Local API does not accept requests from this browser origin"
+        }));
+        return;
+    }
     if crate::is_acp_gateway_path(&path) {
         emit_assistant_log(&app, "assistant daemon matched route kind: acp");
         let acp_local_only = with_store(&app.state::<AppState>(), |store| {
@@ -1345,6 +1371,20 @@ mod tests {
 
         headers.insert("origin".to_string(), "https://example.com".to_string());
         assert!(!is_allowed_browser_ipc_origin(&headers));
+    }
+
+    #[test]
+    fn local_api_rejects_remote_and_opaque_browser_origins() {
+        let mut headers = HashMap::new();
+        assert!(is_allowed_local_api_origin(&headers));
+        headers.insert("origin".into(), "http://127.0.0.1:31937".into());
+        assert!(is_allowed_local_api_origin(&headers));
+        headers.insert("origin".into(), "chrome-extension://abcdefghijklmnopabcdefghijklmnop".into());
+        assert!(is_allowed_local_api_origin(&headers));
+        headers.insert("origin".into(), "https://example.com".into());
+        assert!(!is_allowed_local_api_origin(&headers));
+        headers.insert("origin".into(), "null".into());
+        assert!(!is_allowed_local_api_origin(&headers));
     }
 
     #[test]

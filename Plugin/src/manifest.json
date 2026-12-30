@@ -12,7 +12,6 @@
   "permissions": [
     "activeTab",
     "alarms",
-    "bookmarks",
     "contextMenus",
     "clipboardRead",
     "clipboardWrite",
@@ -20,17 +19,13 @@
     "downloads",
     "downloads.ui",
     "favicon",
-    "history",
     "nativeMessaging",
     "notifications",
-    "readingList",
     "scripting",
-    "sessions",
     "sidePanel",
     "storage",
     "tabGroups",
     "tabs",
-    "topSites",
     "webNavigation"
   ],
   "host_permissions": [
