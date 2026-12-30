@@ -42,7 +42,7 @@ function normalizeBadgeState(options = {}) {
   const origin = String(options.origin || '').trim();
   const pageRole = String(options.pageRole || '').trim();
   const sessionName = String(options.sessionName || options.name || '').trim();
-  const baseLabel = String(options.label || '').trim() || 'Beav 控制中';
+  const baseLabel = String(options.label || '').trim() || '小蓝书 控制中';
   const label = sessionName ? `${baseLabel} · ${sessionName}` : baseLabel;
   return {
     visible: options.visible !== false && options.badge !== false && state === 'active',

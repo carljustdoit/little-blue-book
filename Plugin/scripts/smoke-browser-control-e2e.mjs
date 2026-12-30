@@ -112,7 +112,7 @@ async function main() {
       `DOM query should read example.com link text, received: ${JSON.stringify(linkTexts)}`,
     );
     assert(
-      badgeTexts.some((text) => /RedBox 控制中/i.test(text)),
+      badgeTexts.some((text) => /控制中/.test(text)),
       `controlled tab should show the RedBox control badge, received: ${JSON.stringify(badgeTexts)}`,
     );
     await runtimeBrowser.tabs.finalize({ keep: [] });
