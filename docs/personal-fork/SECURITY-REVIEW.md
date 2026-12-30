@@ -26,3 +26,5 @@ The current branch is an initial hardening change, not a completed audit or a re
 ## Dependency audit (2026-12-30)
 
 `pnpm audit --prod` reported 42 advisories (1 critical, 28 high, 10 moderate, 3 low) for the desktop frontend dependency graph. These are dependency-level findings and have not been individually evaluated for runtime reachability. Examples include cross-spawn, markdown-it, linkify-it, parse5, and extract-zip; the audit reports no patched extract-zip release. Upgrade or replace affected dependencies and retest before treating builds as suitable for sensitive use.
+
+Follow-up: upgraded markdown-it within its major version and pinned cross-spawn 7.x to a patched range. The same production dependency audit now reports 32 advisories (0 critical, 22 high, 8 moderate, 2 low). Frontend builds pass after the updates, but media generation and the rest of the application still need runtime regression tests. The audit is not a measure of exploitability or a complete security assessment.
