@@ -204,6 +204,28 @@ const EXTRACT_LINKS_SOURCE = `
   }
   const seen = new Set();
   const links = [];
+  // Primary source (current web UI): note cards are no longer <a> elements.
+  // The search page's own /search/notes (or feed) responses carry the same
+  // items the backend API returns, captured by the bridge.
+  const store = Array.isArray(window.__XIAOLANSHU_XHS_MCP_RESPONSES__) ? window.__XIAOLANSHU_XHS_MCP_RESPONSES__ : [];
+  function pushCaptured(item) {
+    const card = item && item.note_card && typeof item.note_card === 'object' ? item.note_card : item;
+    const noteId = String((item && item.id) || (card && card.note_id) || '').trim();
+    if (!noteId || seen.has(noteId)) return;
+    const token = String((item && item.xsec_token) || (card && card.xsec_token) || '').trim();
+    seen.add(noteId);
+    const url = 'https://www.xiaohongshu.com/explore/' + noteId + (token ? '?xsec_token=' + encodeURIComponent(token) : '');
+    const title = normalizeText((card && (card.display_title || card.title)) || url);
+    links.push({ url, title });
+  }
+  for (const record of store) {
+    const urlText = String(record.url || '');
+    if (!/search\\/notes|web\\/v1\\/feed|user_posted/.test(urlText)) continue;
+    const data = record.result && record.result.data;
+    const items = data && Array.isArray(data.items) ? data.items : [];
+    items.forEach(pushCaptured);
+  }
+  // Anchor fallback for the classic DOM layout.
   Array.from(document.querySelectorAll('a[href]')).forEach((anchor) => {
     if (!isVisible(anchor)) return;
     const url = normalizeNoteUrl(anchor.getAttribute('href') || anchor.href || '');
@@ -252,6 +274,22 @@ const EXTRACT_NOTE_SOURCE = `
     if (hit) stateNote = detailMap[hit].note || detailMap[hit];
     else if (keys.length === 1) stateNote = detailMap[keys[0]].note || detailMap[keys[0]];
   }
+  // Captured feed/search responses on this page may carry the same note's
+  // card (with user/interact_info) even when SSR state is absent (rednote).
+  let capturedCard = null;
+  try {
+    const store = Array.isArray(window.__XIAOLANSHU_XHS_MCP_RESPONSES__) ? window.__XIAOLANSHU_XHS_MCP_RESPONSES__ : [];
+    for (const record of store) {
+      const items = record.result?.data?.items;
+      if (!Array.isArray(items)) continue;
+      for (const item of items) {
+        const card = item?.note_card || item;
+        const cid = String(card?.note_id || item?.id || '');
+        if (cid && (cid === pathId || cid.includes(pathId) || pathId.includes(cid))) { capturedCard = card; break; }
+      }
+      if (capturedCard) break;
+    }
+  } catch {}
   const root = document.querySelector('#noteContainer') || document.body;
   const textOf = (sel) => { const el = root.querySelector(sel) || document.querySelector(sel); return el ? (el.textContent || '').trim() : ''; };
   const title = String(stateNote?.title || textOf('#detail-title') || document.title || '').trim();
@@ -261,9 +299,25 @@ const EXTRACT_NOTE_SOURCE = `
     text = meta ? (meta.getAttribute('content') || '') : '';
   }
   const authorEl = root.querySelector('.author .name, .author-name, [class*="author"] .name, a[href*="/user/profile/"]');
-  const author = String(stateNote?.user?.nickname || (authorEl ? authorEl.textContent : '') || '').trim();
-  const authorId = String(stateNote?.user?.userId || stateNote?.user?.id || '').trim();
-  const profileAnchor = root.querySelector('a[href*="/user/profile/"]');
+  const capturedUser = capturedCard?.user || {};
+  // The first /user/profile/ anchor in the document is often the viewer's own
+  // header link (empty text). Prefer a text-bearing anchor inside the note root.
+  let profileAnchor = null;
+  const profileAnchors = Array.from(root.querySelectorAll('a[href*="/user/profile/"]'));
+  for (const anchor of profileAnchors) {
+    const nameEl = anchor.querySelector('.name, [class*="name"]');
+    const text = String((nameEl && nameEl.textContent) || anchor.textContent || '').trim();
+    if (text) { profileAnchor = anchor; break; }
+  }
+  if (!profileAnchor) profileAnchor = root.querySelector('a[href*="/user/profile/"]');
+  const profileAuthorText = profileAnchor
+    ? String((profileAnchor.querySelector('.name, [class*="name"]') || profileAnchor).textContent || '').trim()
+    : '';
+  const profileAuthorId = profileAnchor
+    ? String((profileAnchor.getAttribute('href') || '').match(/\\/user\\/profile\\/([^/?#]+)/)?.[1] || '')
+    : '';
+  const author = String(stateNote?.user?.nickname || capturedUser.nickname || profileAuthorText || (authorEl ? authorEl.textContent : '') || '').trim();
+  const authorId = String(stateNote?.user?.userId || stateNote?.user?.id || capturedUser.user_id || capturedUser.userid || capturedUser.id || profileAuthorId || '').trim();
   const authorProfileUrl = profileAnchor ? new URL(profileAnchor.getAttribute('href') || '', location.href).toString() : '';
   const images = [];
   const seenImg = new Set();
@@ -282,7 +336,7 @@ const EXTRACT_NOTE_SOURCE = `
   const noteType = stateNote?.type === 'video' || videoUrl ? 'video' : 'image';
   const likeEl = Array.from(document.querySelectorAll('.like-wrapper .count, [class*="like-wrapper"] .count')).find((el) => !el.closest('.comments-el'));
   const collectEl = Array.from(document.querySelectorAll('.collect-wrapper .count, [class*="collect-wrapper"] .count')).find((el) => !el.closest('.comments-el'));
-  const interact = stateNote?.interactInfo || {};
+  const interact = stateNote?.interactInfo || capturedCard?.interact_info || {};
   const tags = new Set();
   (Array.isArray(stateNote?.tagList) ? stateNote.tagList : []).forEach((t) => { if (t && t.name) tags.add(String(t.name)); });
   String(text).split('#').slice(1).forEach((token) => {
@@ -303,9 +357,9 @@ const EXTRACT_NOTE_SOURCE = `
     coverUrl: images[0] || '',
     videoUrl: noteType === 'video' ? videoUrl : '',
     stats: {
-      likes: parseCountText(likeEl && likeEl.innerText) || Number(interact.likedCount || 0),
-      collects: parseCountText(collectEl && collectEl.innerText) || Number(interact.collectedCount || 0),
-      comments: Number(interact.commentCount || 0) || null,
+      likes: parseCountText(likeEl && likeEl.innerText) || parseCountText(interact.likedCount ?? interact.liked_count ?? ''),
+      collects: parseCountText(collectEl && collectEl.innerText) || parseCountText(interact.collectedCount ?? interact.collected_count ?? ''),
+      comments: parseCountText(interact.commentCount ?? interact.comment_count ?? '') || null,
     },
     publishedAt: publishedMs > 0 ? new Date(publishedMs).toISOString() : '',
     source: location.href,
@@ -327,8 +381,8 @@ const EXTRACT_COMMENTS_SOURCE = `
     items.push({
       id,
       parentId: parentId || '',
-      author: String(c.user?.nickname || c.author || '').trim(),
-      authorId: String(c.user?.userId || c.user?.id || '').trim(),
+      author: String(c.user_info?.nickname || c.user?.nickname || c.author || '').trim(),
+      authorId: String(c.user_info?.user_id || c.user_info?.userid || c.user?.userId || c.user?.id || '').trim(),
       text,
       likes: Number(c.like_count ?? c.likedCount ?? c.likes ?? 0) || 0,
       replies: Number(c.sub_comment_count ?? c.replies ?? 0) || 0,
@@ -375,12 +429,17 @@ const PAGE_STATE_SOURCE = `
 (() => {
   const state = window.__INITIAL_STATE__ || null;
   const hasNoteState = Boolean(state && state.note && state.note.noteDetailMap && Object.keys(state.note.noteDetailMap).length > 0);
+  const loggedIn = Boolean(
+    (state && state.user && state.user.loggedIn === true) ||
+    document.querySelector('[data-logged="1"]')
+  );
   const bodyText = (document.body && document.body.innerText || '').slice(0, 3000);
   return {
     url: location.href,
     title: document.title,
     hasNoteState,
-    looksLikeLogin: /\\/login/.test(location.pathname) || (/\\u767b\\u5f55/.test(bodyText) && !hasNoteState),
+    loggedIn,
+    looksLikeLogin: !loggedIn && (/\\/login/.test(location.pathname) || /\\u767b\\u5f55/.test(bodyText) || /Log in/.test(bodyText.slice(0, 800))),
   };
 })()`;
 
@@ -500,6 +559,7 @@ class XhsBrowser {
       '--remote-debugging-port=0',
       '--no-first-run',
       '--no-default-browser-check',
+      '--hide-crash-restore-bubble',
       '--window-size=1400,900',
     ];
     if (String(process.env.XIAOLANSHU_XHS_MCP_HEADLESS || '').trim() === '1') {
@@ -1149,7 +1209,8 @@ async function callTool(name, args = {}) {
           profileDir: defaultProfileDir(),
           currentUrl: state.url,
           looksLikeLogin: state.looksLikeLogin,
-          loginLikely: !state.looksLikeLogin,
+          loggedIn: Boolean(state.loggedIn),
+          loginLikely: Boolean(state.loggedIn) || !state.looksLikeLogin,
         };
       }
       result.note = BACKEND_MODE === 'browser'
@@ -1180,12 +1241,22 @@ async function callTool(name, args = {}) {
           notes,
         };
       }
-      const searchUrl = `https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(keyword)}&source=web_explore_feed`;
-      await browser.navigate(searchUrl, 2000);
-      await browser.scrollPage(Math.ceil(limit / 8));
-      const payload = await browser.evaluate(EXTRACT_LINKS_SOURCE);
-      const links = (payload?.links || []).slice(0, limit);
-      return { keyword, count: links.length, source: 'browser', links, searchPageTitle: payload?.title || '' };
+      // Region note: www.xiaohongshu.com search may render an empty shell
+      // where www.rednote.com renders results (and vice versa). Try the
+      // global domain first, then fall back to the CN domain.
+      let links = [];
+      let pageTitle = '';
+      for (const host of ['www.rednote.com', 'www.xiaohongshu.com']) {
+        const searchUrl = `https://${host}/search_result?keyword=${encodeURIComponent(keyword)}&source=web_explore_feed`;
+        await browser.navigate(searchUrl, 4000);
+        await browser.scrollPage(Math.max(3, Math.ceil(limit / 8)));
+        await sleep(800);
+        const payload = await browser.evaluate(EXTRACT_LINKS_SOURCE);
+        links = (payload?.links || []).slice(0, limit);
+        pageTitle = payload?.title || '';
+        if (links.length > 0) break;
+      }
+      return { keyword, count: links.length, source: 'browser', links, searchPageTitle: pageTitle };
     }
     case 'xhs_hot': {
       if (!useBackendApi()) {
@@ -1387,23 +1458,31 @@ rl.on('line', (line) => {
   });
 });
 
-function shutdownBrowser() {
-  try {
-    browser.process?.kill('SIGKILL');
-  } catch {}
+async function shutdownBrowser() {
+  const proc = browser.process;
   browser.process = null;
   browser.client = null;
   browser.sessionId = null;
   browser.launchPromise = null;
+  if (!proc) return;
+  // Graceful first: SIGKILL leaves the profile in a "crashed" state and
+  // Chrome greets the next launch with a Restore-pages bubble.
+  try {
+    proc.kill('SIGTERM');
+  } catch {}
+  await sleep(1500);
+  try {
+    proc.kill('SIGKILL');
+  } catch {}
 }
-rl.on('close', shutdownBrowser);
+rl.on('close', () => {
+  void shutdownBrowser();
+});
 process.on('SIGTERM', () => {
-  shutdownBrowser();
-  process.exit(0);
+  void shutdownBrowser().finally(() => process.exit(0));
 });
 process.on('SIGINT', () => {
-  shutdownBrowser();
-  process.exit(0);
+  void shutdownBrowser().finally(() => process.exit(0));
 });
 
 log(`ready (browser: ${findBrowserExecutable()}, profile: ${defaultProfileDir()})`);
