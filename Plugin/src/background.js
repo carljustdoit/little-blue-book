@@ -59,7 +59,7 @@ const DEFAULT_PLUGIN_SETTINGS = {
   xhsBloggerCollectionMode: 'api',
   xhsSaveCommentsWithNote: true,
   saveToRedboxByDefault: true,
-  autoUpdateCheck: true,
+  autoUpdateCheck: false,
 };
 
 const USER_PROFILE_FEATURE_ENABLED = true;
@@ -821,7 +821,7 @@ function normalizePluginSettings(input = {}) {
     xhsBloggerCollectionMode: normalizeText(source.xhsBloggerCollectionMode) === 'tab' ? 'tab' : 'api',
     xhsSaveCommentsWithNote: source.xhsSaveCommentsWithNote !== false,
     saveToRedboxByDefault: source.saveToRedboxByDefault !== false,
-    autoUpdateCheck: source.autoUpdateCheck !== false,
+    autoUpdateCheck: source.autoUpdateCheck === true,
   };
 }
 

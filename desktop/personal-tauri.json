@@ -1,0 +1,1 @@
+{"productName":"Beav Personal Test","identifier":"com.carl.beav-personal-test","bundle":{"createUpdaterArtifacts":false,"targets":["app"]},"plugins":{"deep-link":{"desktop":{"schemes":["beav-personal-test"]}}}}

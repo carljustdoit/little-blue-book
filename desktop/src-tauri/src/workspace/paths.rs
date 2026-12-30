@@ -22,17 +22,18 @@ pub(crate) fn store_root(state: &State<'_, AppState>) -> Result<PathBuf, String>
 }
 
 pub(crate) fn preferred_workspace_dir() -> PathBuf {
-    dirs::home_dir()
+    dirs::config_dir()
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
-        .join(CURRENT_WORKSPACE_DIR_NAME)
+        .join("Beav Personal Test")
+        .join("workspace")
 }
 
 pub(crate) fn legacy_redbox_workspace_dir() -> Option<PathBuf> {
-    dirs::home_dir().map(|home| home.join(LEGACY_REDBOX_WORKSPACE_DIR_NAME))
+    None
 }
 
 pub(crate) fn legacy_workspace_dir() -> Option<PathBuf> {
-    dirs::home_dir().map(|home| home.join(LEGACY_REDCONVERT_WORKSPACE_DIR_NAME))
+    None
 }
 
 pub(crate) fn legacy_default_workspace_dir() -> Option<PathBuf> {

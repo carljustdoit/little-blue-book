@@ -266,7 +266,7 @@ pub(crate) fn apply_workspace_hydration_snapshot(
     sync_redclaw_job_definitions(store);
 }
 
-const CURRENT_STORE_DIR_NAME: &str = "Beav";
+const CURRENT_STORE_DIR_NAME: &str = "Beav Personal Test";
 const CURRENT_STORE_FILE_NAME: &str = "beav-state.json";
 const LEGACY_REDBOX_STORE_DIR_NAME: &str = "RedBox";
 const LEGACY_REDBOX_STORE_FILE_NAME: &str = "redbox-state.json";
@@ -292,7 +292,7 @@ fn select_store_path(base: &Path) -> PathBuf {
 pub fn build_store_path() -> PathBuf {
     let base = config_dir()
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-    let path = select_store_path(&base);
+    let path = base.join(CURRENT_STORE_DIR_NAME).join(CURRENT_STORE_FILE_NAME);
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
     }

@@ -3,7 +3,7 @@ const DEFAULT_SETTINGS = {
   knowledgeApiEndpointPath: '/api/knowledge',
   xhsSaveCommentsWithNote: true,
   saveToRedboxByDefault: true,
-  autoUpdateCheck: true,
+  autoUpdateCheck: false,
 };
 
 const elements = {
@@ -70,7 +70,7 @@ function renderSettings(settings) {
   elements.apiEndpointPath.value = next.knowledgeApiEndpointPath;
   elements.xhsSaveComments.checked = next.xhsSaveCommentsWithNote !== false;
   elements.saveDefault.checked = next.saveToRedboxByDefault !== false;
-  elements.autoUpdate.checked = next.autoUpdateCheck !== false;
+  elements.autoUpdate.checked = next.autoUpdateCheck === true;
 }
 
 function setBusy(busy) {
