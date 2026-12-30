@@ -12,9 +12,20 @@ export function isTauriRuntime(): boolean {
 }
 
 export async function invokeBrowserHost(channel: string, payload?: unknown): Promise<any> {
+  // Dev-only browser fallback: the local API now requires the per-install
+  // token for writes. Developers running the web host can set
+  // VITE_BEAV_LOCAL_API_TOKEN to the token file contents (desktop app
+  // store dir, `local-api-token`). The Tauri desktop path is unaffected.
+  const localApiToken = String(
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+      ?.VITE_BEAV_LOCAL_API_TOKEN || '',
+  ).trim();
   const response = await fetch(`${BROWSER_IPC_BASE_URL}/invoke`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(localApiToken ? { 'X-Local-Api-Token': localApiToken } : {}),
+    },
     body: JSON.stringify({ channel, payload: payload ?? null }),
   });
   const value = await response.json().catch(() => null);

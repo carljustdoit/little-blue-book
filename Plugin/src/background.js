@@ -1,4 +1,5 @@
 import './browserControlBackground.js';
+import { getLocalApiToken } from './background/nativeTransport.js';
 
 const KNOWLEDGE_API_CANDIDATES = [
   {
@@ -2265,6 +2266,10 @@ async function fetchKnowledgeJson(endpoint, path, init = {}) {
   const method = String(init.method || 'GET').toUpperCase();
   if (!headers.has('Content-Type') && init.method && init.method !== 'GET') {
     headers.set('Content-Type', 'application/json');
+  }
+  if (method === 'POST') {
+    const token = await getLocalApiToken().catch(() => null);
+    if (token && !headers.has('X-Local-Api-Token')) headers.set('X-Local-Api-Token', token);
   }
 
   pluginLog('http-request', {
@@ -8142,6 +8147,10 @@ async function fetchAccountsJson(path, init = {}) {
   const method = String(init.method || 'GET').toUpperCase();
   if (!headers.has('Content-Type') && init.method && init.method !== 'GET') {
     headers.set('Content-Type', 'application/json');
+  }
+  if (method === 'POST') {
+    const token = await getLocalApiToken().catch(() => null);
+    if (token && !headers.has('X-Local-Api-Token')) headers.set('X-Local-Api-Token', token);
   }
   pluginLog('accounts-http-request', { method, url });
   let response;

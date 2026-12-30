@@ -319,7 +319,10 @@ impl Default for AcpGatewayStateRecord {
     fn default() -> Self {
         Self {
             enabled: false,
-            require_token: false,
+            // Personal-fork hardening: fresh installs require a client token
+            // as soon as the ACP gateway is enabled. Existing stores keep
+            // their saved value.
+            require_token: true,
             local_only: true,
             endpoint_path: "/acp/v1".to_string(),
             manifest_path: "/acp/v1/manifest".to_string(),

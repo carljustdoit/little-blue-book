@@ -72,10 +72,47 @@ async function resolveApiBase() {
   throw new Error(`No browser-data-ai API found. ${errors.join(' | ')}`);
 }
 
+function localApiTokenCandidates() {
+  const candidates = [];
+  if (process.env.BEAV_LOCAL_API_TOKEN_PATH) candidates.push(process.env.BEAV_LOCAL_API_TOKEN_PATH);
+  if (process.env.REDBOX_LOCAL_API_TOKEN_PATH) candidates.push(process.env.REDBOX_LOCAL_API_TOKEN_PATH);
+  const fileName = 'local-api-token';
+  if (process.platform === 'darwin') {
+    for (const dir of ['Beav Personal Test', 'Beav', 'RedBox', 'com.carl.beav-personal-test', 'com.redconvert.beav']) {
+      candidates.push(path.join(os.homedir(), 'Library/Application Support', dir, fileName));
+    }
+  } else if (process.platform === 'win32') {
+    const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+    for (const dir of ['Beav Personal Test', 'Beav', 'RedBox']) {
+      candidates.push(path.join(appData, dir, fileName));
+    }
+  } else {
+    const configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+    for (const dir of ['Beav Personal Test', 'Beav', 'RedBox']) {
+      candidates.push(path.join(configHome, dir, fileName));
+    }
+  }
+  return candidates;
+}
+
+function readLocalApiToken() {
+  const envToken = String(process.env.BEAV_LOCAL_API_TOKEN || '').trim();
+  if (envToken.length >= 16) return envToken;
+  for (const candidate of localApiTokenCandidates()) {
+    try {
+      const token = fs.readFileSync(candidate, 'utf8').trim();
+      if (token.length >= 16) return token;
+    } catch {}
+  }
+  return null;
+}
+
 async function handleMethod(method, params = {}) {
   switch (method) {
     case 'ping':
       return { ok: true, hostName: HOST_NAME, now: new Date().toISOString() };
+    case 'getLocalApiToken':
+      return { ok: true, token: readLocalApiToken() };
     case 'getInfo':
       return {
         ok: true,
@@ -110,6 +147,7 @@ async function handleMethod(method, params = {}) {
 function isHostMethod(method = '') {
   return [
     'ping',
+    'getLocalApiToken',
     'getInfo',
     'ensureXwowAppServer',
     'ensureCodexAppServer',
