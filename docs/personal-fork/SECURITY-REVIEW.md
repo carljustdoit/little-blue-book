@@ -38,3 +38,49 @@ The debug test app was built with `pnpm exec tauri build --debug --bundles app -
 The running service bound to loopback port 31937, and requests to `/api/knowledge` and `/api/ipc/health` with a foreign web Origin returned 403. No test establishes security against other local processes, installed extensions, DNS rebinding, all endpoints, or data exfiltration. Workbench functionality beyond the empty screens remains untested.
 
 Additional smoke test: clicking the knowledge-library "添加文件" control launched macOS osascript file-picker processes, but no chooser appeared during the test; import was not verified. The two stuck test picker processes were stopped. Do not assume document import works. The UI's "下载浏览器插件" points to the upstream distribution; it is not the hardened extension bundled in this fork.
+
+## Third hardening pass (2026-12-30, commits dc73d51..f0b1eeb)
+
+Scope decision for the personal fork: keep the material library, knowledge base and Xiaohongshu collection chain; treat creation/media-generation/browser-control surfaces as secondary. Only personal non-commercial use; upstream LICENSE and copyright retained.
+
+### File picker fix (verified)
+
+Root cause reproduced by screenshot: `osascript` JXA, classic AppleScript and ObjC `NSOpenPanel` variants launched from a background process all stayed invisible (the child process cannot activate itself). All pick/save dialogs now use `tauri-plugin-dialog` (in-process native panel), removing osascript/PowerShell script interpolation. Verified live on the rebuilt test app: invoking `knowledge:docs:add-files` showed a modal "选择要导入的文档或视频文件" panel over the app window, and Escape cancelled it cleanly. Cancel semantics: empty selection; picker branches return `用户已取消选择`, which the frontend already suppresses. Save dialogs and folder pickers use the same plugin but were not individually screenshot-verified; Windows/Linux paths are untested.
+
+### Local API authentication (verified live)
+
+Previously the loopback listener accepted unauthenticated POSTs to the full-power `/api/ipc` bridge (any internal channel), knowledge ingest and account import from any local process or installed extension. Now, for the device-local APIs only (`/api/ipc`, `/api/knowledge`, `/api/accounts`):
+
+- Source must be loopback, even if the listener is bound to a non-loopback host for webhooks.
+- `Host` header must be `localhost`/`127.0.0.1`/`::1` when bound to loopback (DNS-rebinding defense).
+- POSTs require the per-install token in `<store>/local-api-token` (mode 0600; `BEAV_LOCAL_API_TOKEN` env override for dev tooling), sent as `X-Local-Api-Token` or `Authorization: Bearer`. Health and OPTIONS remain open. Webhook routes (feishu/relay/weixin) and the ACP gateway are unchanged except ACP fresh installs now default `require_token=true` (gateway still disabled by default).
+
+Live results against the rebuilt test app: no-token POST knowledge/ipc/accounts → 401; foreign Origin → 403; valid token + `Host: evil.example.com` → 403; valid token IPC `app:get-version` → 200. The extension obtains the token from its pinned native messaging host (new `getLocalApiToken` method in `Plugin/native-host/host.mjs`; transport cached in `nativeTransport.js`; attached by the centralized knowledge/accounts fetch helpers). Covered by Rust unit tests and `Plugin/tests/local-api-token.test.mjs` (real framed native-host protocol + mocked Chrome transport). **Not verified in a real Chrome profile**: if the native host is not installed, extension saves now fail with 401 instead of succeeding — install the native host before relying on extension capture, and re-test in an isolated browser profile first. The dev-only browser-host fallback (`desktop/src/bridge/browserHost.ts`) needs `VITE_BEAV_LOCAL_API_TOKEN`; the Tauri desktop path is unaffected. `redbox_runtime_probe` and other raw-HTTP dev probes need the token header/file access.
+
+### Extension permissions and browser-control policy
+
+Removed with zero-use evidence (`grep` over `Plugin/src`): `clipboardRead`, `clipboardWrite` (page clipboard uses scripting + CDP grants), `notifications`, `favicon` (badges use tabs/content script, not `chrome.favicon`), `downloads.ui`. Still requested because features depend on them — **residual broad risk, not audited safe**: `<all_urls>` host access and content script, `debugger`, `scripting`, `tabs`, `nativeMessaging`, `downloads`, `tabGroups`. Do not install in a daily-use browser until these are runtime-tested in an isolated profile.
+
+Browser policy fail-open bug fixed: `cdp.send` classified `Runtime.evaluate`, `Input.*` and every unknown CDP method as OBSERVE, bypassing the approval token required for equivalent `page.evaluate`/`page.click`. Unknown/mutating methods are now STATE_CHANGING (approval token required), dangerous methods remain denied outright, and the dangerous-action text check covers `cdp.send` params. Note the approval token is still minted by the calling agent client, not by a trusted user-confirmation path, so this is a consistency/no-bypass fix, not user consent enforcement. Covered by `Plugin/tests/browser-policy.test.mjs`. Browser control (Codex/MCP) end-to-end remains unverified and may now deny actions that previously slipped through as OBSERVE.
+
+### Dependency audit: 42 → 32 → 2
+
+Same-major pnpm overrides (`desktop/package.json`): fast-uri ^3.1.9, nanoid ^3.3.18, postcss ^8.5.23, ws ^8.23.0, zod ^4.6.6, browserslist ^4.28.7, baseline-browser-mapping ^2.11.0, semver ^7.8.6, terser ^5.51.3, source-map-js ^1.2.2; parse5 forced 7→^8.1.1 (patched; markdown-preview runtime with parse5 v8 **not** verified, production build passes). Triage: 30 of the original 32 arrived via `@remotion/*` (bundler/studio/renderer), 1–2 via `@uiw/react-md-editor` (parse5, runtime in webview). Remaining 2 high: `extract-zip` symlink path-traversal advisories with **no patched release**, reached only via `@remotion/renderer` Chromium zip extraction. Do not render untrusted Remotion compositions; revisit when Remotion drops extract-zip. Frontend production build passes. Full (dev-inclusive) audit was not re-run; build-time dev tooling likely still carries advisories.
+
+### Skills
+
+Builtin skills are prompt packs injected into agent sessions (15 upstream + new `xhs-opportunity-miner` for cross-note hotspot/low-supply analysis over provided samples; it forbids fabricating statistics). Relevant to XHS research: `xhs-comment-insight`, `content-topic-miner`, `wander-synthesis`, `xhs-title`. Security note: member/advisor skills are distilled from knowledge files, so crafted collected content could steer later prompts (prompt-injection surface), and the Skills marketplace installs remote git skills — both need review before trusting distilled/marketplace skills with sensitive data. No skill was runtime-verified this pass (the test profile has only the dummy `127.0.0.1:9` model config, which cannot serve AI requests).
+
+### Functional verification performed (test app, dummy data only)
+
+- Rebuilt debug test app (`--config personal-tauri.json`) and relaunched: `/api/ipc/health` OK; picker modal verified by screenshot (above); plugin `build` + `verify` pass and the built manifest lacks the removed permissions.
+- Ingest: POST a fictional XHS v2 note + 2 comments with token → `persisted:true`; files (`meta.json`, `comments.json/md`, author record, catalog) on disk under the isolated test store; after app restart files remain. A fictional account import-session also succeeded with token. Dummy test note/account remain in the isolated test profile workspace — delete them before any real use if a clean profile is wanted.
+- Rust tests: 1171 passed, 22 failed. The identical 22 failures reproduce at baseline `01eefd6` (verified in a clean worktree): pre-existing upstream-snapshot test rot (custom knowledge endpoint path stub, prompt-string assertions, remotion scene defaults, scheduler/subagent fixtures, store-path rename). **Zero new failures** from this pass; new tests added for token/host helpers, builtin-skill discovery (incl. the new skill), and the three Plugin test files all pass.
+- Frontend `pnpm build` passes after dependency overrides.
+
+### Still unverified / remaining risk
+
+- Extension in a real (isolated) Chrome profile, native-host token flow in-browser, XHS collection against any real account, Codex/MCP browser control, AI chat/skills with a real model, media generation and Remotion rendering, Windows/Linux builds.
+- The app still contacts official/marketplace/AI services when those features are used; this is not an offline build. The test app remains ad-hoc signed, unnotarized debug, with Homebrew FFmpeg sidecars and the known llhttp compatibility-link fragility.
+- Local same-user processes can still read the token file and app data; the token stops browsers, other extensions and other OS users, not same-user malware. Treat the whole local API as trusted-machine-only.
+- No real accounts, daily browser, or sensitive material were connected during this pass.
