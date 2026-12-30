@@ -1172,6 +1172,25 @@ function useBackendApi() {
   return cliExists();
 }
 
+// Region note: www.xiaohongshu.com search may render an empty shell where
+// www.rednote.com renders results (and vice versa by network region). Try
+// the global domain first, then fall back to the CN domain.
+async function browserSearchLinks(keyword, limit) {
+  let links = [];
+  let pageTitle = '';
+  for (const host of ['www.rednote.com', 'www.xiaohongshu.com']) {
+    const searchUrl = `https://${host}/search_result?keyword=${encodeURIComponent(keyword)}&source=web_explore_feed`;
+    await browser.navigate(searchUrl, 4000);
+    await browser.scrollPage(Math.max(3, Math.ceil(limit / 8)));
+    await sleep(800);
+    const payload = await browser.evaluate(EXTRACT_LINKS_SOURCE);
+    links = (payload?.links || []).slice(0, limit);
+    pageTitle = payload?.title || '';
+    if (links.length > 0) break;
+  }
+  return { links, pageTitle };
+}
+
 async function callTool(name, args = {}) {
   switch (name) {
     case 'xhs_status': {
@@ -1241,21 +1260,7 @@ async function callTool(name, args = {}) {
           notes,
         };
       }
-      // Region note: www.xiaohongshu.com search may render an empty shell
-      // where www.rednote.com renders results (and vice versa). Try the
-      // global domain first, then fall back to the CN domain.
-      let links = [];
-      let pageTitle = '';
-      for (const host of ['www.rednote.com', 'www.xiaohongshu.com']) {
-        const searchUrl = `https://${host}/search_result?keyword=${encodeURIComponent(keyword)}&source=web_explore_feed`;
-        await browser.navigate(searchUrl, 4000);
-        await browser.scrollPage(Math.max(3, Math.ceil(limit / 8)));
-        await sleep(800);
-        const payload = await browser.evaluate(EXTRACT_LINKS_SOURCE);
-        links = (payload?.links || []).slice(0, limit);
-        pageTitle = payload?.title || '';
-        if (links.length > 0) break;
-      }
+      const { links, pageTitle } = await browserSearchLinks(keyword, limit);
       return { keyword, count: links.length, source: 'browser', links, searchPageTitle: pageTitle };
     }
     case 'xhs_hot': {
@@ -1312,11 +1317,8 @@ async function callTool(name, args = {}) {
           saveToXiaolanshu: args.saveToXiaolanshu === true,
         });
       }
-      const searchUrl = `https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(keyword)}&source=web_explore_feed`;
-      await browser.navigate(searchUrl, 2000);
-      await browser.scrollPage(Math.ceil(limit / 8));
-      const payload = await browser.evaluate(EXTRACT_LINKS_SOURCE);
-      const links = (payload?.links || []).slice(0, limit);
+      const { links, pageTitle: searchTitle } = await browserSearchLinks(keyword, limit);
+      const payload = { title: searchTitle };
       if (links.length === 0) {
         return { keyword, collected: 0, notes: [], errors: [{ url: payload?.title || '', error: 'No note links found on search page (login wall or layout change).' }] };
       }
