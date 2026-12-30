@@ -115,7 +115,18 @@
   "productName": "Beav",
   "pnpm": {
     "overrides": {
-      "cross-spawn@^7.0.0": "^7.1.1"
+      "cross-spawn@^7.0.0": "^7.1.1",
+      "fast-uri@^3.0.0": "^3.1.9",
+      "nanoid@^3.0.0": "^3.3.18",
+      "postcss@^8.0.0": "^8.5.23",
+      "ws@^8.0.0": "^8.23.0",
+      "zod@^4.0.0": "^4.6.6",
+      "browserslist@^4.0.0": "^4.28.7",
+      "baseline-browser-mapping@^2.0.0": "^2.11.0",
+      "semver@^7.0.0": "^7.8.6",
+      "terser@^5.0.0": "^5.51.3",
+      "source-map-js@^1.0.0": "^1.2.2",
+      "parse5@^7.0.0": "^8.1.1"
     }
   }
 }
