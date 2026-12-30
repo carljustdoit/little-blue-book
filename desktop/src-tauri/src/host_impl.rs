@@ -1991,62 +1991,6 @@ mod tests {
     }
 }
 
-#[cfg(target_os = "macos")]
-pub(crate) fn run_osascript_json(script: &str) -> Result<Value, String> {
-    let output = background_command("osascript")
-        .arg("-l")
-        .arg("JavaScript")
-        .arg("-e")
-        .arg(script)
-        .output()
-        .map_err(|error| error.to_string())?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(if stderr.is_empty() {
-            "osascript execution failed".to_string()
-        } else {
-            stderr
-        });
-    }
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if stdout.is_empty() {
-        return Ok(json!([]));
-    }
-    serde_json::from_str(&stdout).map_err(|error| format!("Invalid osascript JSON: {error}"))
-}
-
-#[cfg(target_os = "windows")]
-pub(crate) fn run_powershell_json(script: &str) -> Result<Value, String> {
-    let mut command = background_command("powershell");
-    let output = command
-        .arg("-NoProfile")
-        .arg("-NonInteractive")
-        .arg("-Command")
-        .arg(script)
-        .output()
-        .map_err(|error| error.to_string())?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(if stderr.is_empty() {
-            "powershell execution failed".to_string()
-        } else {
-            stderr
-        });
-    }
-    let stdout = decode_command_json_stdout(&output.stdout)
-        .trim()
-        .to_string();
-    if stdout.is_empty() {
-        return Ok(json!([]));
-    }
-    serde_json::from_str(&stdout).map_err(|error| format!("Invalid powershell JSON: {error}"))
-}
-
-#[cfg(target_os = "windows")]
-pub(crate) fn escape_powershell_single_quoted(value: &str) -> String {
-    value.replace('\'', "''")
-}
-
 #[cfg(any(target_os = "windows", test))]
 pub(crate) fn decode_command_json_stdout(bytes: &[u8]) -> String {
     if bytes.is_empty() {
@@ -2118,131 +2062,71 @@ pub(crate) fn json_value_to_path_list(value: &Value) -> Vec<PathBuf> {
     }
 }
 
+fn dialog_file_path_to_pathbuf(path: tauri_plugin_dialog::FilePath) -> Result<PathBuf, String> {
+    match path {
+        tauri_plugin_dialog::FilePath::Path(path) => Ok(path),
+        tauri_plugin_dialog::FilePath::Url(url) => url
+            .to_file_path()
+            .map_err(|_| "dialog returned a non-file URL".to_string()),
+    }
+}
+
+// File picking uses the in-process tauri-plugin-dialog (native NSOpenPanel /
+// Windows common dialog). The previous implementation shelled out to
+// `osascript` / PowerShell: on macOS the child osascript process cannot
+// activate itself, so its panel never appeared in front of the app window
+// (verified by screenshot testing 2026-12-30). Cancellation returns an
+// empty vec / None, matching the previous empty-selection semantics.
 pub(crate) fn pick_files_native(
+    app: &AppHandle,
     prompt: &str,
     folders_only: bool,
     multiple: bool,
 ) -> Result<Vec<PathBuf>, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let base_call = if folders_only {
-            "chooseFolder"
-        } else {
-            "chooseFile"
-        };
-        let picker_call = format!(
-            "var app=Application.currentApplication(); app.includeStandardAdditions=true; var picked=app.{base_call}({{withPrompt:{prompt:?}, multipleSelectionsAllowed:{multiple}}}); var list=Array.isArray(picked)?picked:[picked]; JSON.stringify(list.map(String));"
-        );
-        let value = run_osascript_json(&picker_call)?;
-        let items = json_value_to_path_list(&value);
-        return Ok(items);
-    }
+    use tauri_plugin_dialog::DialogExt;
 
-    #[cfg(target_os = "windows")]
-    {
-        let prompt = escape_powershell_single_quoted(prompt);
-        let script = if folders_only {
-            format!(
-                r#"
-Add-Type -AssemblyName System.Windows.Forms
-$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-$dialog.Description = '{prompt}'
-$dialog.ShowNewFolderButton = $true
-if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{
-  @($dialog.SelectedPath) | ConvertTo-Json -Compress
-}} else {{
-  '[]'
-}}
-"#
-            )
+    let builder = app.dialog().file().set_title(prompt.to_string());
+    let picked = if folders_only {
+        let builder = builder.set_can_create_directories(true);
+        if multiple {
+            builder.blocking_pick_folders()
         } else {
-            format!(
-                r#"
-Add-Type -AssemblyName System.Windows.Forms
-$dialog = New-Object System.Windows.Forms.OpenFileDialog
-$dialog.Title = '{prompt}'
-$dialog.Multiselect = ${multiple}
-if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{
-  @($dialog.FileNames) | ConvertTo-Json -Compress
-}} else {{
-  '[]'
-}}
-"#
-            )
-        };
-        let value = run_powershell_json(&script)?;
-        let items = json_value_to_path_list(&value);
-        return Ok(items);
-    }
-
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        let _ = prompt;
-        let _ = folders_only;
-        let _ = multiple;
-        Err(format!(
-            "{} picker currently supports macOS and Windows",
-            app_brand_display_name()
-        ))
-    }
+            builder.blocking_pick_folder().map(|path| vec![path])
+        }
+    } else if multiple {
+        builder.blocking_pick_files()
+    } else {
+        builder.blocking_pick_file().map(|path| vec![path])
+    };
+    Ok(picked
+        .map(|items| {
+            items
+                .into_iter()
+                .filter_map(|path| dialog_file_path_to_pathbuf(path).ok())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default())
 }
 
 pub(crate) fn pick_save_file_native(
+    app: &AppHandle,
     prompt: &str,
     default_name: &str,
     default_dir: Option<&Path>,
 ) -> Result<Option<PathBuf>, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let default_dir_script = default_dir
-            .map(|path| format!(", defaultLocation: Path({:?})", path.display().to_string()))
-            .unwrap_or_default();
-        let picker_call = format!(
-            "var app=Application.currentApplication(); app.includeStandardAdditions=true; try {{ var picked=app.chooseFileName({{withPrompt:{prompt:?}, defaultName:{default_name:?}{default_dir_script}}}); JSON.stringify(String(picked)); }} catch (error) {{ JSON.stringify(null); }}"
-        );
-        let value = run_osascript_json(&picker_call)?;
-        return Ok(value.as_str().map(PathBuf::from));
-    }
+    use tauri_plugin_dialog::DialogExt;
 
-    #[cfg(target_os = "windows")]
-    {
-        let prompt = escape_powershell_single_quoted(prompt);
-        let default_name = escape_powershell_single_quoted(default_name);
-        let initial_directory = default_dir
-            .map(|path| escape_powershell_single_quoted(&path.display().to_string()))
-            .unwrap_or_default();
-        let initial_directory_script = if initial_directory.is_empty() {
-            String::new()
-        } else {
-            format!("$dialog.InitialDirectory = '{initial_directory}'")
-        };
-        let script = format!(
-            r#"
-Add-Type -AssemblyName System.Windows.Forms
-$dialog = New-Object System.Windows.Forms.SaveFileDialog
-$dialog.Title = '{prompt}'
-$dialog.FileName = '{default_name}'
-{initial_directory_script}
-if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{
-  ConvertTo-Json -Compress $dialog.FileName
-}} else {{
-  'null'
-}}
-"#
-        );
-        let value = run_powershell_json(&script)?;
-        return Ok(value.as_str().map(PathBuf::from));
+    let mut builder = app
+        .dialog()
+        .file()
+        .set_title(prompt.to_string())
+        .set_file_name(default_name.to_string());
+    if let Some(dir) = default_dir {
+        builder = builder.set_directory(dir);
     }
-
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        let _ = prompt;
-        let _ = default_name;
-        let _ = default_dir;
-        Err(format!(
-            "{} save picker currently supports macOS and Windows",
-            app_brand_display_name()
-        ))
+    match builder.blocking_save_file() {
+        Some(path) => Ok(Some(dialog_file_path_to_pathbuf(path)?)),
+        None => Ok(None),
     }
 }
 

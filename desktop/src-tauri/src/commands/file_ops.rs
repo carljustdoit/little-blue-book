@@ -180,7 +180,7 @@ mod tests {
 }
 
 pub fn handle_file_ops_channel(
-    _app: &AppHandle,
+    app: &AppHandle,
     state: &State<'_, AppState>,
     channel: &str,
     payload: &Value,
@@ -215,7 +215,7 @@ pub fn handle_file_ops_channel(
             "file:save-as" => {
                 let source = payload_string(payload, "source").unwrap_or_default();
                 let default_name = payload_string(payload, "defaultName");
-                save_as(state, &source, default_name)
+                save_as(app, state, &source, default_name)
             }
             "file:save-zip" => {
                 let default_name = payload_string(payload, "defaultName")
@@ -230,6 +230,7 @@ pub fn handle_file_ops_channel(
                 }
                 let default_dir = dirs::download_dir();
                 let selected = pick_save_file_native(
+                    app,
                     "选择压缩包保存位置",
                     &default_name,
                     default_dir.as_deref(),

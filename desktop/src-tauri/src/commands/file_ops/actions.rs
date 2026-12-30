@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::{copy_image_to_clipboard, pick_save_file_native, AppState};
 
@@ -97,6 +97,7 @@ pub(crate) fn copy_image(state: &State<'_, AppState>, source: &str) -> Result<Va
 }
 
 pub(crate) fn save_as(
+    app: &AppHandle,
     state: &State<'_, AppState>,
     source: &str,
     requested_name: Option<String>,
@@ -106,7 +107,7 @@ pub(crate) fn save_as(
         Err(error) => return Ok(json!({ "success": false, "error": error })),
     };
     let default_name = default_save_name(&path, requested_name);
-    let selected = pick_save_file_native("选择保存位置", &default_name, path.parent())?;
+    let selected = pick_save_file_native(app, "选择保存位置", &default_name, path.parent())?;
     let Some(target_path) = selected else {
         return Ok(json!({ "success": false, "canceled": true }));
     };

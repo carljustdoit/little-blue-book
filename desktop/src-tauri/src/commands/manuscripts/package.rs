@@ -170,7 +170,7 @@ pub(super) fn handle_package_channel(
             } else {
                 "standalone".to_string()
             };
-            let picked = pick_files_native("选择要导入的素材文件", false, true)?;
+            let picked = pick_files_native(app, "选择要导入的素材文件", false, true)?;
             if picked.is_empty() {
                 return Ok(json!({ "success": true, "canceled": true, "imported": [] }));
             }

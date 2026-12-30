@@ -96,8 +96,8 @@ pub(super) fn open_path(state: &State<'_, AppState>, payload: &Value) -> Result<
     Ok(json!({ "success": true, "path": open_target }))
 }
 
-pub(super) fn pick_workspace_dir() -> Result<Value, String> {
-    let selected = pick_files_native("选择工作区目录", true, false)?;
+pub(super) fn pick_workspace_dir(app: &AppHandle) -> Result<Value, String> {
+    let selected = pick_files_native(app, "选择工作区目录", true, false)?;
     let path = selected.first().map(|item| item.display().to_string());
     Ok(json!({
         "success": path.is_some(),

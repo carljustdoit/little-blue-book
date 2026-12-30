@@ -2,20 +2,21 @@ use crate::{
     advisor_avatar_dir, copy_file_into_dir, file_url_for_path, pick_files_native, AppState,
 };
 use serde_json::{json, Value};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 pub(super) fn handle_avatar_channel(
+    app: &AppHandle,
     state: &State<'_, AppState>,
     channel: &str,
 ) -> Option<Result<Value, String>> {
     Some(match channel {
-        "advisors:select-avatar" => select_avatar_value(state),
+        "advisors:select-avatar" => select_avatar_value(app, state),
         _ => return None,
     })
 }
 
-fn select_avatar_value(state: &State<'_, AppState>) -> Result<Value, String> {
-    let selected = pick_files_native("选择成员头像图片", false, false)?;
+fn select_avatar_value(app: &AppHandle, state: &State<'_, AppState>) -> Result<Value, String> {
+    let selected = pick_files_native(app, "选择成员头像图片", false, false)?;
     let Some(path) = selected.into_iter().next() else {
         return Ok(Value::Null);
     };

@@ -1665,9 +1665,9 @@ pub fn handle_library_channel(
                 };
 
                 let root = if channel == "knowledge:docs:add-files" {
-                    let selected = pick_files_native("选择要导入的文档或视频文件", false, true)?;
+                    let selected = pick_files_native(app, "选择要导入的文档或视频文件", false, true)?;
                     if selected.is_empty() {
-                        return Ok(json!({ "success": false, "error": "未选择文件" }));
+                        return Ok(json!({ "success": false, "error": "用户已取消选择" }));
                     }
                     let display_name = format!(
                         "{} · {}",
@@ -1677,6 +1677,7 @@ pub fn handle_library_channel(
                     return import_selected_knowledge_files(app, state, &selected, &display_name);
                 } else {
                     let selected = pick_files_native(
+                        app,
                         if channel == "knowledge:docs:add-folder" {
                             "选择要追踪的文件夹"
                         } else {
@@ -1688,7 +1689,7 @@ pub fn handle_library_channel(
                     if let Some(folder) = selected.into_iter().next() {
                         folder
                     } else {
-                        return Ok(json!({ "success": false, "error": "未选择文件夹" }));
+                        return Ok(json!({ "success": false, "error": "用户已取消选择" }));
                     }
                 };
                 if !root.exists() {
@@ -1940,9 +1941,9 @@ pub fn handle_library_channel(
                 Ok(result)
             }
             "media:import-files" => {
-                let selected = pick_files_native("选择要导入媒体库的文件", false, true)?;
+                let selected = pick_files_native(app, "选择要导入媒体库的文件", false, true)?;
                 if selected.is_empty() {
-                    return Ok(json!({ "success": false, "error": "未选择文件" }));
+                    return Ok(json!({ "success": false, "error": "用户已取消选择" }));
                 }
                 let imports_root = media_root(state)?.join("imports");
                 fs::create_dir_all(&imports_root).map_err(|error| error.to_string())?;
