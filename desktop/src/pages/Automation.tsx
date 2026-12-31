@@ -308,6 +308,9 @@ function formatMonth(date: Date): string {
 
 interface TagStat {
   tag: string;
+  heatScore: number;
+  heatRatio: number;
+  heatLevel: string;
   noteCount: number;
   likesMedian: number;
   collectsMedian: number;
@@ -503,6 +506,9 @@ export function Automation({ isActive }: AutomationProps) {
     const maxTagFrequency = Math.max(1, Math.floor(corpus.length * 0.5));
     const stats: TagStat[] = [];
     for (const [tag, items] of byTag.entries()) {
+      // A topic needs multiple posts: a one-post tag just inherits that
+      // post's numbers, which would rank posts rather than topics.
+      if (items.length < 3) continue;
       if (items.length > maxTagFrequency) continue;
       if (termMatchesAny(tag, profile.exclude)) continue;
       const dates = items
@@ -516,12 +522,18 @@ export function Automation({ isActive }: AutomationProps) {
         if (!counts) continue;
         for (const category of COMMENT_CATEGORIES) semantic[category] += counts[category] || 0;
       }
+      const likesMedian = medianOf(items.map((item) => item.likes || 0));
+      const collectsMedian = medianOf(items.map((item) => item.collects || 0));
+      const commentsMedian = medianOf(items.map((item) => item.commentsCount || 0));
       stats.push({
         tag,
+        heatScore: likesMedian + collectsMedian + commentsMedian,
+        heatRatio: 0,
+        heatLevel: '一般',
         noteCount: items.length,
-        likesMedian: medianOf(items.map((item) => item.likes || 0)),
-        collectsMedian: medianOf(items.map((item) => item.collects || 0)),
-        commentsMedian: medianOf(items.map((item) => item.commentsCount || 0)),
+        likesMedian,
+        collectsMedian,
+        commentsMedian,
         dateFrom: sortedDates[0] || null,
         dateTo: sortedDates[sortedDates.length - 1] || null,
         dateSource: publishCount >= Math.ceil(items.length / 2) ? 'publish' : 'ingest',
@@ -529,8 +541,14 @@ export function Automation({ isActive }: AutomationProps) {
         semanticTotal: COMMENT_CATEGORIES.reduce((sum, category) => sum + semantic[category], 0),
       });
     }
+    const maxHeat = Math.max(1, ...stats.map((stat) => stat.heatScore));
+    for (const stat of stats) {
+      // Square-root scale so one viral topic does not flatten the rest.
+      stat.heatRatio = Math.sqrt(stat.heatScore / maxHeat);
+      stat.heatLevel = stat.heatRatio >= 0.8 ? '最热' : stat.heatRatio >= 0.5 ? '很热' : stat.heatRatio >= 0.25 ? '热门' : '一般';
+    }
     return stats
-      .sort((a, b) => (b.noteCount - a.noteCount) || (b.likesMedian - a.likesMedian))
+      .sort((a, b) => (b.heatScore - a.heatScore) || (b.noteCount - a.noteCount))
       .slice(0, 12);
   }, [corpus, profile.exclude, semanticByItem]);
 
@@ -880,7 +898,7 @@ export function Automation({ isActive }: AutomationProps) {
                             {candidate.term}
                           </button>
                           <span className="ml-2 text-[11px] uppercase tracking-[0.14em] text-text-tertiary">
-                            {candidate.kind === 'seed' ? '种子' : candidate.kind === 'tag' ? '标签' : '博主'}
+                            {candidate.kind === 'seed' ? '种子' : candidate.kind === 'tag' ? '话题' : '博主'}
                           </span>
                           {termMatchesAny(candidate.term, profile.pillars) ? (
                             <span className="ml-2 text-[11px] font-bold text-accent-primary">方向内</span>
@@ -938,32 +956,41 @@ export function Automation({ isActive }: AutomationProps) {
         {tagStats.length > 0 ? (
           <section className="mt-10">
             <div className="border-b border-divider pb-3">
-              <h2 className="text-base text-text-primary">标签</h2>
+              <h2 className="text-base text-text-primary">热门话题</h2>
             </div>
             <div className="divide-y divide-border">
-              {visibleTags.map((stat) => {
+              {visibleTags.map((stat, index) => {
                 const demand = stat.semantic['追问'] + stat.semantic['行动'];
                 const dateRange = stat.dateFrom && stat.dateTo
                   ? `${formatMonth(stat.dateFrom)}–${formatMonth(stat.dateTo)} · ${stat.dateSource === 'publish' ? '发帖' : '入库'}`
                   : '';
                 return (
-                  <div key={stat.tag} className="flex items-start justify-between gap-4 py-3">
-                    <div className="min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => handleExpandPillar(stat.tag)}
-                        className="display-serif-title truncate text-left text-base text-text-primary transition-colors hover:text-accent-primary"
-                      >
-                        {stat.tag}
-                      </button>
-                      <p className="mt-0.5 text-xs text-text-tertiary">
-                        {dateRange ? `${dateRange} · ` : ''}赞 {formatCount(stat.likesMedian)} · 藏 {formatCount(stat.collectsMedian)} · 评 {formatCount(stat.commentsMedian)} · 评论 {stat.semanticTotal}
-                        {demand > 0 ? (
-                          <>
-                            {' · '}追问 {stat.semantic['追问']} · 行动 {stat.semantic['行动']}
-                          </>
-                        ) : null}
+                  <div key={stat.tag} className="flex items-start gap-3 py-3">
+                    <span className="serif-label w-6 shrink-0 pt-0.5 text-sm text-text-tertiary">{index + 1}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate">
+                        <button
+                          type="button"
+                          onClick={() => handleExpandPillar(stat.tag)}
+                          className="display-serif-title text-base text-text-primary transition-colors hover:text-accent-primary"
+                        >
+                          {stat.tag}
+                        </button>
+                        <span className={`ml-2 text-xs font-bold ${stat.heatLevel === '一般' ? 'text-text-tertiary' : 'text-accent-primary'}`}>
+                          {stat.heatLevel}
+                        </span>
                       </p>
+                      <p className="mt-0.5 text-xs text-text-tertiary">
+                        {dateRange ? `${dateRange} · ` : ''}赞 {formatCount(stat.likesMedian)} · 藏 {formatCount(stat.collectsMedian)} · 评论 {formatCount(stat.commentsMedian)}
+                        {stat.semanticTotal > 0 ? ` · 评论区 ${stat.semanticTotal} 条` : ''}
+                        {demand > 0 ? ` · 追问 ${stat.semantic['追问']} · 行动 ${stat.semantic['行动']}` : ''}
+                      </p>
+                      <div className="mt-1.5 h-[3px] w-44 max-w-full rounded-full bg-surface-secondary">
+                        <div
+                          className="h-full rounded-full bg-accent-primary"
+                          style={{ width: `${Math.max(4, Math.round(stat.heatRatio * 100))}%` }}
+                        />
+                      </div>
                     </div>
                     <span className="shrink-0 text-xs text-text-secondary">{stat.noteCount} 篇</span>
                   </div>
@@ -981,6 +1008,7 @@ export function Automation({ isActive }: AutomationProps) {
             ) : null}
           </section>
         ) : null}
+
 
         <section className="mt-10">
           <div className="border-b border-divider pb-3">
