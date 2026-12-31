@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Compass, Copy, Plus, Search, Trash2, TrendingUp, X } from 'lucide-react';
+import { Check, ChevronDown, Compass, Copy, Layers, Plus, Search, Trash2, TrendingUp, X } from 'lucide-react';
 import { appAlert } from '../utils/appDialogs';
 import type { KnowledgeCatalogSummary } from '../features/knowledge/knowledgeModel';
 
@@ -410,6 +410,7 @@ export function Automation({ isActive }: AutomationProps) {
   });
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const [collectingTerm, setCollectingTerm] = useState<string | null>(null);
+  const [deepDiveLabel, setDeepDiveLabel] = useState<string | null>(null);
   const [semanticByItem, setSemanticByItem] = useState<Record<string, Record<CommentCategory, number>>>({});
   const [samplesByItem, setSamplesByItem] = useState<Record<string, CommentSample[]>>({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -433,17 +434,25 @@ export function Automation({ isActive }: AutomationProps) {
     }
   }, [collectLimit, collectSort]);
 
+  const fetchCorpusItems = useCallback(async () => {
+    const response = await (window.ipcRenderer.knowledge.listPage as (args: unknown) => Promise<{ items?: KnowledgeCatalogSummary[]; total?: number }>)({
+      cursor: null,
+      limit: 200,
+      kind: null,
+      sort: 'likes-desc',
+    });
+    return {
+      items: Array.isArray(response?.items) ? response.items : [],
+      total: typeof response?.total === 'number' ? response.total : 0,
+    };
+  }, []);
+
   const loadCorpus = useCallback(async () => {
     setIsLoading(true);
     try {
-      const response = await (window.ipcRenderer.knowledge.listPage as (args: unknown) => Promise<{ items?: KnowledgeCatalogSummary[]; total?: number }>)({
-        cursor: null,
-        limit: 200,
-        kind: null,
-        sort: 'likes-desc',
-      });
-      setCorpus(Array.isArray(response?.items) ? response.items : []);
-      setCorpusTotal(typeof response?.total === 'number' ? response.total : 0);
+      const { items, total } = await fetchCorpusItems();
+      setCorpus(items);
+      setCorpusTotal(total);
       setLoadedAt(new Date());
     } catch {
       setCorpus([]);
@@ -452,7 +461,7 @@ export function Automation({ isActive }: AutomationProps) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [fetchCorpusItems]);
 
   const loadCommentSemantics = useCallback(async (items: KnowledgeCatalogSummary[]) => {
     const targets = items.slice(0, 120);
@@ -675,6 +684,73 @@ export function Automation({ isActive }: AutomationProps) {
     setActiveSeed(seed);
   };
 
+  // 一键找： skip the local corpus and search Xiaohongshu right now,
+  // collecting with the current count/sort prefs straight into the library.
+  const handleOneClickFind = () => {
+    const seed = seedInput.trim();
+    if (!seed || collectingTerm || deepDiveLabel) return;
+    setActiveSeed(seed);
+    void handleCollect(seed);
+  };
+
+  // 深挖： dig one domain end-to-end - collect the seed from the web,
+  // then follow its strongest related topics and a related blogger
+  // from the refreshed corpus, so the topic view fills in around it.
+  const handleDeepDive = async () => {
+    const seed = seedInput.trim();
+    if (!seed || collectingTerm || deepDiveLabel) return;
+    setActiveSeed(seed);
+    setDeepDiveLabel(seed);
+    let totalCollected = 0;
+    const collectOne = async (term: string, authorUrl?: string, limit = collectLimit) => {
+      const server = await resolveXhsServer();
+      const result = authorUrl
+        ? await callXhsTool(server, 'xhs_collect_blogger', {
+            profileUrl: authorUrl,
+            limit,
+            includeComments: true,
+            saveToXiaolanshu: true,
+          })
+        : await callXhsTool(server, 'xhs_collect_keyword', {
+            keyword: term,
+            limit,
+            sort: collectSort,
+            includeComments: true,
+            saveToXiaolanshu: true,
+          });
+      const collected = typeof result.collected === 'number' ? result.collected : 0;
+      totalCollected += collected;
+      return collected;
+    };
+    try {
+      await collectOne(seed);
+      const fresh = await fetchCorpusItems();
+      const related = expandDirections(fresh.items, seed, profile.exclude);
+      const queue: Array<{ term: string; authorUrl?: string }> = [
+        ...related.filter((candidate) => candidate.kind === 'tag').slice(0, 2).map((candidate) => ({ term: candidate.term })),
+      ];
+      const authorTarget = related.find((candidate) => candidate.kind === 'author');
+      if (authorTarget) queue.push({ term: authorTarget.term, authorUrl: authorTarget.authorUrl });
+      for (const target of queue) {
+        if (termMatchesAny(target.term, [seed])) continue;
+        setDeepDiveLabel(target.term);
+        try {
+          await collectOne(target.term, target.authorUrl, 10);
+        } catch {
+          // one related target failing should not abort the whole dive
+        }
+      }
+      void loadCorpus();
+      void appAlert(`深挖完成，共采 ${totalCollected} 篇`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      void loadCorpus();
+      void appAlert(`深挖中断：${message.slice(0, 160)}`);
+    } finally {
+      setDeepDiveLabel(null);
+    }
+  };
+
   const handleTrack = (term: string) => {
     const normalized = term.trim();
     if (!normalized || watchedSeeds.has(normalized.toLowerCase())) return;
@@ -822,7 +898,7 @@ export function Automation({ isActive }: AutomationProps) {
               value={seedInput}
               onChange={(event) => setSeedInput(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') handleExpand();
+                if (event.key === 'Enter') handleOneClickFind();
               }}
               placeholder="关键词或博主名"
               className="h-12 w-full rounded-full border border-border bg-surface-primary pl-10 pr-4 text-sm font-medium text-text-primary outline-none transition-colors placeholder:text-text-tertiary focus:border-accent-primary/50"
@@ -830,12 +906,21 @@ export function Automation({ isActive }: AutomationProps) {
           </div>
           <button
             type="button"
-            onClick={handleExpand}
-            disabled={!seedInput.trim() || isLoading}
+            onClick={handleOneClickFind}
+            disabled={!seedInput.trim() || isLoading || collectingTerm !== null || deepDiveLabel !== null}
             className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-full bg-accent-primary px-6 text-sm font-bold text-[rgb(var(--color-primary-text))] transition-all hover:opacity-90 active:scale-95 disabled:opacity-40"
           >
             <Compass className="h-4 w-4" />
-            找方向
+            {collectingTerm && collectingTerm === seedInput.trim() ? '采集中' : '一键找'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleDeepDive()}
+            disabled={!seedInput.trim() || collectingTerm !== null || deepDiveLabel !== null}
+            className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-full border border-border px-6 text-sm font-bold text-text-primary transition-all hover:bg-surface-secondary active:scale-95 disabled:opacity-40"
+          >
+            <Layers className="h-4 w-4" />
+            {deepDiveLabel ? '深挖中' : '深挖'}
           </button>
         </div>
 
@@ -1082,11 +1167,11 @@ export function Automation({ isActive }: AutomationProps) {
                 <button
                   type="button"
                   onClick={() => void handleCollect(activeSeed)}
-                  disabled={collectingTerm !== null}
+                  disabled={collectingTerm !== null || deepDiveLabel !== null}
                   className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-full bg-accent-primary px-5 text-sm font-bold text-[rgb(var(--color-primary-text))] transition-all hover:opacity-90 active:scale-95 disabled:opacity-40"
                 >
                   <Copy className="h-4 w-4" />
-                  {collectingTerm === activeSeed ? '采集中' : '采集'}
+                  {collectingTerm === activeSeed ? '采集中' : '一键找'}
                 </button>
               </div>
             ) : (
@@ -1121,7 +1206,7 @@ export function Automation({ isActive }: AutomationProps) {
                         <button
                           type="button"
                           onClick={() => void handleCollect(candidate.term, candidate.kind === 'author' ? candidate.authorUrl : undefined)}
-                          disabled={collectingTerm !== null}
+                          disabled={collectingTerm !== null || deepDiveLabel !== null}
                           className="text-xs font-bold text-accent-primary transition-opacity hover:underline disabled:opacity-50"
                         >
                           {collectingTerm === candidate.term ? '采集中' : '采集'}
@@ -1187,7 +1272,7 @@ export function Automation({ isActive }: AutomationProps) {
                   <button
                     type="button"
                     onClick={() => void handleCollect(term)}
-                    disabled={collectingTerm !== null}
+                    disabled={collectingTerm !== null || deepDiveLabel !== null}
                     className="shrink-0 text-xs font-bold text-accent-primary transition-opacity hover:underline disabled:opacity-50"
                   >
                     {collectingTerm === term ? '采集中' : '采集'}
@@ -1289,7 +1374,7 @@ export function Automation({ isActive }: AutomationProps) {
                   <button
                     type="button"
                     onClick={() => void handleCollect(entry.seed)}
-                    disabled={collectingTerm !== null}
+                    disabled={collectingTerm !== null || deepDiveLabel !== null}
                     className="shrink-0 text-xs font-bold text-accent-primary transition-opacity hover:underline disabled:opacity-50"
                   >
                     {collectingTerm === entry.seed ? '采集中' : '采集'}
