@@ -218,12 +218,7 @@
       "developerWechatQrSrc": "/branding/developer-wechat-qr.jpg",
       "visibleSettingsTabs": [
         "ai",
-        "general",
-        "platforms",
-        "skills",
-        "mcp",
-        "profile",
-        "tools"
+        "general"
       ],
       "appIcon": {
         "png": "branding/variants/xiaolanshu/icons/icon.png",

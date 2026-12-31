@@ -961,7 +961,6 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
             { key: 'zhihu-answer' as const, label: '知乎回答', count: counts['zhihu-answer'] },
             { key: 'zhihu-article' as const, label: '知乎文章', count: counts['zhihu-article'] },
             ...(SHOW_WECHAT_KNOWLEDGE_ACTIONS ? [{ key: 'wechat-article' as const, label: '公众号文章', count: counts['wechat-article'] }] : []),
-            { key: 'youtube' as const, label: 'YouTube', count: counts.youtube },
             { key: 'docs' as const, label: '文档', count: counts.docs },
         ].filter((item) => item.key === 'all' || item.count > 0);
     }, [kindCounts, knowledgeItems.length]);
@@ -979,6 +978,9 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
         const filtered = knowledgeItems.filter((item) => {
             if (selectedTypeFilter !== 'all' && item.kind !== selectedTypeFilter) {
                 return false;
+            }
+            if (item.kind === 'youtube') {
+                return false; // personal fork: YouTube items hidden
             }
             if (selectedTag && !item.tags.includes(selectedTag)) {
                 return false;
@@ -2009,7 +2011,8 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                         </button>
                     )}
 
-                    {(selectedTypeFilter === 'all' || selectedTypeFilter === 'youtube') && youtubeSummaryPendingCount > 0 && (
+                    {/* personal fork: YouTube summaries hidden (irrelevant to XHS research) */}
+                    {false && (
                         <button
                             type="button"
                             onClick={() => void handleRefreshYoutubeSummaries()}

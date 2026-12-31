@@ -47,7 +47,6 @@ type SidebarNavItem = {
 const NAV_ITEMS: SidebarNavItem[] = [
   { key: 'new-chat', view: 'redclaw', labelKey: 'nav.newChat', icon: Edit, redclawAction: 'new', primary: true },
   { key: 'search', view: 'knowledge', labelKey: 'nav.search', icon: BookOpenText, primary: true },
-  { key: 'assets', view: 'subjects', labelKey: 'nav.assets', icon: Folder, primary: true },
   { key: 'automation', view: 'automation', labelKey: 'nav.automation', icon: Clock3, primary: true },
   { key: 'skills', view: 'skills', labelKey: 'nav.skills', icon: Puzzle, primary: true },
   // Personal research fork: Free creation (generation-studio) and Wander

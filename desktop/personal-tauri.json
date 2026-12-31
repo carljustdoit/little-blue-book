@@ -1,1 +1,1 @@
-{"productName":"小蓝书","identifier":"com.carl.xiaolanshu","bundle":{"createUpdaterArtifacts":false,"targets":["app"]},"plugins":{"deep-link":{"desktop":{"schemes":["xiaolanshu"]}}}}
+{"productName":"小蓝书","identifier":"com.carl.xiaolanshu","bundle":{"createUpdaterArtifacts":false,"targets":["app"]},"plugins":{"deep-link":{"desktop":{"schemes":[]}}}}

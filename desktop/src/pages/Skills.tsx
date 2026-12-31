@@ -1609,6 +1609,7 @@ export function Skills({ isActive = true, onTrySkillInChat, navigationTarget }: 
     const showCategorySections = !hasFocusedFilters && categoryMarketSections.length > 0;
 
     const loadMarketplace = useCallback(async (marketId = '', options: { force?: boolean } = {}) => {
+        return; // personal fork: remote marketplace disabled (local/builtin skills only)
         const requestId = marketRequestRef.current + 1;
         marketRequestRef.current = requestId;
         const cacheKey = marketId || ALL_MARKET_CACHE_KEY;
@@ -2263,7 +2264,7 @@ export function Skills({ isActive = true, onTrySkillInChat, navigationTarget }: 
     };
 
     const renderCollectionSection = () => {
-        if (marketCollections.length === 0) return null;
+        return null; // personal fork: marketplace collections hidden
         return (
             <section className="space-y-3">
                 <div className="flex items-end justify-between gap-3 border-b border-divider pb-3">

@@ -78,9 +78,7 @@
   "plugins": {
     "deep-link": {
       "desktop": {
-        "schemes": [
-          "xiaolanshu"
-        ]
+        "schemes": []
       }
     },
     "updater": {

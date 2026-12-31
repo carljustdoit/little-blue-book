@@ -1769,7 +1769,8 @@ export function Settings({
       setOfficialAiPanelComponent(null);
       return;
     }
-    setOfficialAiPanelEnabled(true);
+    // Personal fork: official account panel disabled (custom provider only).
+    setOfficialAiPanelEnabled(false);
   }, []);
 
   useEffect(() => {
