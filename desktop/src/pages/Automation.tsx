@@ -457,6 +457,8 @@ export function Automation({ isActive }: AutomationProps) {
   const [hoverTag, setHoverTag] = useState<string | null>(null);
   const [exploreTerms, setExploreTerms] = useState<string[] | null>(null);
   const [exploreNotes, setExploreNotes] = useState<ExploreHotNote[]>([]);
+  const [exploreProgress, setExploreProgress] = useState<string | null>(null);
+  const [storedPostIds, setStoredPostIds] = useState<string[]>([]);
   const [savingPostId, setSavingPostId] = useState<string | null>(null);
   const [exploringHot, setExploringHot] = useState(false);
   const initialCollectPrefs = useMemo(loadCollectPrefs, []);
@@ -886,6 +888,37 @@ export function Automation({ isActive }: AutomationProps) {
       setExploreTerms(terms);
       setExploreNotes(notes);
       pushResearchEvent(`一键找扫描 ${exploreSample} 条样本`);
+      // Scanning alone does not change the library (and therefore not
+      // the bubble chart, which is computed from stored posts): fetch
+      // details for the hottest posts from this scan and store those
+      // that carry comments.
+      let savedCount = 0;
+      const savedIds: string[] = [];
+      for (let index = 0; index < notes.length; index += 1) {
+        const post = notes[index];
+        setExploreProgress(`存入热帖 ${index + 1}/${notes.length}`);
+        try {
+          const detail = await callXhsTool(server, 'xhs_get_note', {
+            url: post.url,
+            includeComments: true,
+          });
+          if (!Array.isArray(detail.comments) || detail.comments.length === 0) continue;
+          await callXhsTool(server, 'xhs_save_notes', {
+            notes: [{ note: detail.note, comments: detail.comments }],
+          });
+          savedCount += 1;
+          savedIds.push(post.noteId);
+        } catch {
+          // one hot post failing should not abort the batch
+        }
+      }
+      setExploreProgress(null);
+      if (savedIds.length > 0) {
+        setStoredPostIds((prev) => [...new Set([...prev, ...savedIds])]);
+        void loadCorpus();
+      }
+      pushResearchEvent(`一键找存入 ${savedCount} 篇热帖`);
+      void appAlert(`扫完 ${exploreSample} 条样本，存入 ${savedCount} 篇最热帖子`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       void appAlert(`全网热搜没拿到：${message.slice(0, 160)}`);
@@ -912,6 +945,7 @@ export function Automation({ isActive }: AutomationProps) {
       });
       void loadCorpus();
       pushResearchEvent(`存入热帖「${post.title.slice(0, 24)}」`);
+      setStoredPostIds((prev) => (prev.includes(post.noteId) ? prev : [...prev, post.noteId]));
       void appAlert('已存入资料库');
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -1534,6 +1568,9 @@ export function Automation({ isActive }: AutomationProps) {
                 ))}
               </p>
             ) : null}
+            {exploreProgress ? (
+              <p className="mt-3 text-sm text-text-secondary">{exploreProgress}…</p>
+            ) : null}
             <div className="divide-y divide-border">
               {exploreTerms.map((term, index) => (
                 <div key={`${term}-${index}`} className="flex items-center gap-3 py-2.5">
@@ -1571,10 +1608,10 @@ export function Automation({ isActive }: AutomationProps) {
                       <button
                         type="button"
                         onClick={() => void handleSaveHotPost(post)}
-                        disabled={savingPostId !== null}
+                        disabled={savingPostId !== null || storedPostIds.includes(post.noteId)}
                         className="shrink-0 text-xs font-bold text-accent-primary transition-opacity hover:underline disabled:opacity-50"
                       >
-                        {savingPostId === post.noteId ? '存入中' : '存'}
+                        {savingPostId === post.noteId ? '存入中' : storedPostIds.includes(post.noteId) ? '已存' : '存'}
                       </button>
                     </div>
                   ))}
@@ -1587,7 +1624,7 @@ export function Automation({ isActive }: AutomationProps) {
         {tagStats.length > 0 ? (
           <section className="mt-16">
             <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-divider pb-3">
-              <h2 className="text-base text-text-primary">热门话题</h2>
+              <h2 className="text-base text-text-primary">资料库里最热的</h2>
               <div className="flex items-center gap-1">
                 {([
                   ['comprehensive', '综合'],
