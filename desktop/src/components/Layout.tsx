@@ -416,7 +416,7 @@ export function Layout({ children, currentView, onNavigate, immersiveMode = fals
       >
         {key === 'new-chat' ? (
           <img
-            src={APP_BRAND.logoSrc}
+            src="/branding/app-icon.png"
             alt=""
             className="app-sidebar-nav-icon shrink-0 object-contain"
             aria-hidden="true"
