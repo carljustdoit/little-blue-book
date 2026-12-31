@@ -454,6 +454,7 @@ export function Automation({ isActive }: AutomationProps) {
   const [showCollectSettings, setShowCollectSettings] = useState(false);
   const [showProfilePanel, setShowProfilePanel] = useState(false);
   const [bubbleMetric, setBubbleMetric] = useState<'comprehensive' | 'count' | 'likes' | 'collects' | 'comments'>('comprehensive');
+  const [hoverTag, setHoverTag] = useState<string | null>(null);
   const [exploreTerms, setExploreTerms] = useState<string[] | null>(null);
   const [exploreNotes, setExploreNotes] = useState<ExploreHotNote[]>([]);
   const [savingPostId, setSavingPostId] = useState<string | null>(null);
@@ -1051,13 +1052,13 @@ export function Automation({ isActive }: AutomationProps) {
     };
     const sorted = [...tagStats].sort((a, b) => valueOf(b) - valueOf(a));
     const max = Math.max(1, ...sorted.map((stat) => valueOf(stat)));
-    const width = 640;
+    const width = 800;
     let x = 0;
     let y = 0;
     let rowHeight = 0;
     const placed = sorted.map((stat, index) => {
       const ratio = Math.sqrt(Math.max(0, valueOf(stat)) / max);
-      const r = Math.min(84, Math.max(28, 84 * ratio));
+      const r = Math.min(96, Math.max(28, 96 * ratio));
       if (x > 0 && x + 2 * r > width) {
         x = 0;
         y += rowHeight + 8;
@@ -1075,9 +1076,9 @@ export function Automation({ isActive }: AutomationProps) {
 
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-3xl px-6 py-10">
+      <div className="mx-auto w-full max-w-5xl px-10 py-16">
         <p className="text-[11px] uppercase tracking-[0.2em] text-text-tertiary">Direction Radar</p>
-        <h1 className="mt-2 text-3xl text-text-primary">寻找新方向</h1>
+        <h1 className="mt-2 text-4xl text-text-primary">寻找新方向</h1>
 
         <div className="mt-8 flex items-center gap-2">
           <div className="relative flex-1">
@@ -1089,14 +1090,14 @@ export function Automation({ isActive }: AutomationProps) {
                 if (event.key === 'Enter') handleOneClickFind();
               }}
               placeholder="关键词，多个用逗号分隔"
-              className="h-12 w-full rounded-full border border-border bg-surface-primary pl-10 pr-4 text-sm font-medium text-text-primary outline-none transition-colors placeholder:text-text-tertiary focus:border-accent-primary/50"
+              className="h-14 w-full rounded-full border border-border bg-surface-primary pl-10 pr-4 text-sm font-medium text-text-primary outline-none transition-colors placeholder:text-text-tertiary focus:border-accent-primary/50"
             />
           </div>
           <button
             type="button"
             onClick={() => void handleExploreHot()}
             disabled={exploringHot || collectingTerm !== null || deepDiveLabel !== null}
-            className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-full bg-accent-primary px-6 text-sm font-bold text-[rgb(var(--color-primary-text))] transition-all hover:opacity-90 active:scale-95 disabled:opacity-40"
+            className="inline-flex h-14 shrink-0 items-center gap-1.5 rounded-full bg-accent-primary px-8 text-sm font-bold text-[rgb(var(--color-primary-text))] transition-all hover:opacity-90 active:scale-95 disabled:opacity-40"
           >
             <Compass className="h-4 w-4" />
             {exploringHot ? '加载中' : '一键找'}
@@ -1105,7 +1106,7 @@ export function Automation({ isActive }: AutomationProps) {
             type="button"
             onClick={() => void handleDeepDive()}
             disabled={!seedInput.trim() || collectingTerm !== null || deepDiveLabel !== null}
-            className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-full border border-border px-6 text-sm font-bold text-text-primary transition-all hover:bg-surface-secondary active:scale-95 disabled:opacity-40"
+            className="inline-flex h-14 shrink-0 items-center gap-1.5 rounded-full border border-border px-8 text-sm font-bold text-text-primary transition-all hover:bg-surface-secondary active:scale-95 disabled:opacity-40"
           >
             <Layers className="h-4 w-4" />
             {deepDiveLabel ? '深挖中' : '深挖'}
@@ -1272,18 +1273,32 @@ export function Automation({ isActive }: AutomationProps) {
                 </div>
               ))}
             </div>
+            {(() => {
+              const shown = tagStats.find((entry) => entry.tag === hoverTag)
+                || tagStats.find((entry) => entry.tag === activeSeed)
+                || bubbleLayout.placed[0]?.stat;
+              if (!shown) return null;
+              const demand = shown.semantic['追问'] + shown.semantic['行动'];
+              return (
+                <p className="mt-4 text-center text-sm text-text-secondary">
+                  <span className="display-serif-title text-text-primary">{shown.tag}</span>
+                  {` · ${shown.noteCount} 篇 · 赞 ${formatCount(shown.likesMedian)} · 藏 ${formatCount(shown.collectsMedian)} · 评论区 ${shown.semanticTotal} 条`}
+                  {demand > 0 ? `（追问 ${shown.semantic['追问']} · 行动 ${shown.semantic['行动']}）` : ''}
+                </p>
+              );
+            })()}
           </section>
         ) : null}
 
         {activeSeed && topicDetail ? (
-          <section className="mt-10">
+          <section className="mt-16">
             <div className="flex items-baseline justify-between gap-4 border-b border-divider pb-3">
               <h2 className="display-serif-title text-xl text-text-primary">{activeSeed}</h2>
               <span className="shrink-0 text-xs text-text-secondary">
                 {topicDetail.matched.length} 篇{topicDetail.dateRange ? ` · ${topicDetail.dateRange}` : ''}
               </span>
             </div>
-            <div className="space-y-6 py-5">
+            <div className="space-y-8 py-6">
               <div>
                 <p className="serif-label text-sm text-text-primary">发什么</p>
                 <p className="mt-2 text-sm text-text-secondary">
@@ -1291,10 +1306,21 @@ export function Automation({ isActive }: AutomationProps) {
                 </p>
                 <div className="mt-2 space-y-1.5">
                   {topicDetail.representative.map((item) => (
-                    <p key={item.itemId} className="truncate text-sm">
-                      <span className="display-serif-title text-text-primary">{String(item.title || '').slice(0, 48)}</span>{' '}
-                      <span className="text-xs text-text-tertiary">{item.author}</span>
-                    </p>
+                    <div key={item.itemId} className="flex items-baseline justify-between gap-3 text-sm">
+                      <p className="min-w-0 truncate">
+                        <span className="display-serif-title text-text-primary">{String(item.title || '').slice(0, 48)}</span>{' '}
+                        <span className="text-xs text-text-tertiary">{item.author}</span>
+                      </p>
+                      <button
+                        type="button"
+                        disabled={savingPostId !== null || !item.sourceUrl}
+                        title={item.sourceUrl ? '存入资料库（带评论）' : '缺少原文链接'}
+                        onClick={() => void handleSaveHotPost({ noteId: item.itemId, title: String(item.title || ''), author: String(item.author || ''), likes: item.likes || 0, url: item.sourceUrl || '' })}
+                        className="shrink-0 text-xs font-bold text-accent-primary transition-opacity hover:underline disabled:opacity-40"
+                      >
+                        {savingPostId === item.itemId ? '存入中' : '存'}
+                      </button>
+                    </div>
                   ))}
                 </div>
                 {topicDetail.relatedTopics.length > 0 ? (
@@ -1323,6 +1349,15 @@ export function Automation({ isActive }: AutomationProps) {
                     <p key={item.itemId} className="flex items-baseline justify-between gap-4 text-sm">
                       <span className="display-serif-title min-w-0 truncate text-text-primary">{String(item.title || '').slice(0, 48)}</span>
                       <span className="shrink-0 text-xs text-text-tertiary">赞 {formatCount(item.likes || 0)} · 藏 {formatCount(item.collects || 0)}</span>
+                      <button
+                        type="button"
+                        disabled={savingPostId !== null || !item.sourceUrl}
+                        title={item.sourceUrl ? '存入资料库（带评论）' : '缺少原文链接'}
+                        onClick={() => void handleSaveHotPost({ noteId: item.itemId, title: String(item.title || ''), author: String(item.author || ''), likes: item.likes || 0, url: item.sourceUrl || '' })}
+                        className="shrink-0 text-xs font-bold text-accent-primary transition-opacity hover:underline disabled:opacity-40"
+                      >
+                        {savingPostId === item.itemId ? '存入中' : '存'}
+                      </button>
                     </p>
                   ))}
                 </div>
@@ -1376,7 +1411,7 @@ export function Automation({ isActive }: AutomationProps) {
         ) : null}
 
         {activeSeed ? (
-          <section className="mt-10">
+          <section className="mt-16">
             <div className="flex items-center gap-2 border-b border-divider pb-3">
               <TrendingUp className="h-4 w-4 text-accent-primary" />
               <h2 className="text-base text-text-primary">相关</h2>
@@ -1400,7 +1435,7 @@ export function Automation({ isActive }: AutomationProps) {
                   const isWatched = watchedSeeds.has(candidate.term.trim().toLowerCase());
                   const isPeer = candidate.kind === 'author' && peerTerms.has(candidate.term.trim().toLowerCase());
                   return (
-                    <div key={`${candidate.kind}-${candidate.term}`} className="flex items-start gap-4 py-3.5">
+                    <div key={`${candidate.kind}-${candidate.term}`} className="flex items-start gap-4 py-5">
                       <div className="min-w-0 flex-1">
                         <p className="truncate">
                           <button
@@ -1467,7 +1502,7 @@ export function Automation({ isActive }: AutomationProps) {
         ) : null}
 
         {exploreTerms && exploreTerms.length > 0 ? (
-          <section className="mt-10">
+          <section className="mt-16">
             <div className="flex items-baseline justify-between gap-4 border-b border-divider pb-3">
               <h2 className="text-base text-text-primary">全网热搜</h2>
               <button
@@ -1542,7 +1577,7 @@ export function Automation({ isActive }: AutomationProps) {
         ) : null}
 
         {tagStats.length > 0 ? (
-          <section className="mt-10">
+          <section className="mt-16">
             <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-divider pb-3">
               <h2 className="text-base text-text-primary">热门话题</h2>
               <div className="flex items-center gap-1">
@@ -1568,7 +1603,7 @@ export function Automation({ isActive }: AutomationProps) {
                 ))}
               </div>
             </div>
-            <div className="relative mx-auto mt-6 w-full max-w-[640px]" style={{ height: bubbleLayout.height }}>
+            <div className="relative mx-auto mt-8 w-full max-w-[800px]" style={{ height: bubbleLayout.height }}>
               {bubbleLayout.placed.map(({ stat, r, cx, cy, ratio, rank }) => (
                 <button
                   key={stat.tag}
@@ -1576,6 +1611,10 @@ export function Automation({ isActive }: AutomationProps) {
                   title={stat.tag}
                   aria-label={`${stat.tag} ${stat.noteCount} 篇`}
                   onClick={() => handleExpandPillar(stat.tag)}
+                  onMouseEnter={() => setHoverTag(stat.tag)}
+                  onMouseLeave={() => setHoverTag(null)}
+                  onFocus={() => setHoverTag(stat.tag)}
+                  onBlur={() => setHoverTag(null)}
                   style={{
                     left: cx - r,
                     top: cy - r,
@@ -1584,8 +1623,13 @@ export function Automation({ isActive }: AutomationProps) {
                     background: rank === 1 ? '#d61b36' : `rgba(214,27,54,${(0.1 + 0.5 * ratio).toFixed(2)})`,
                     border: '1px solid rgba(214,27,54,0.35)',
                     color: rank === 1 || ratio > 0.55 ? '#ffffff' : '#8f0f24',
+                    opacity: activeSeed && stat.tag !== activeSeed ? 0.5 : 1,
+                    zIndex: stat.tag === activeSeed ? 2 : 1,
+                    boxShadow: stat.tag === activeSeed ? '0 0 0 2px #ffffff, 0 0 0 4.5px #d61b36' : undefined,
+                    transition:
+                      'left .45s cubic-bezier(.22,1,.68,1), top .45s cubic-bezier(.22,1,.68,1), width .45s cubic-bezier(.22,1,.68,1), height .45s cubic-bezier(.22,1,.68,1), opacity .3s ease, transform .25s ease, background-color .3s ease',
                   }}
-                  className="absolute flex flex-col items-center justify-center rounded-full p-2 text-center transition-transform hover:scale-105"
+                  className="absolute flex flex-col items-center justify-center rounded-full p-2 text-center outline-none hover:scale-105 focus-visible:scale-105"
                 >
                   <span className={`display-serif-title max-w-full break-all leading-tight ${r >= 56 ? 'text-base' : r >= 38 ? 'text-sm' : 'text-xs'}`}>
                     {stat.tag}
@@ -1599,7 +1643,7 @@ export function Automation({ isActive }: AutomationProps) {
 
 
 
-        <section className="mt-10">
+        <section className="mt-16">
           <div className="border-b border-divider pb-3">
             <h2 className="text-base text-text-primary">追踪</h2>
           </div>
@@ -1608,7 +1652,7 @@ export function Automation({ isActive }: AutomationProps) {
           ) : (
             <div className="divide-y divide-border">
               {watchedStats.map(({ entry, summary }) => (
-                <div key={entry.seed} className="flex items-center gap-4 py-3">
+                <div key={entry.seed} className="flex items-center gap-4 py-4">
                   <div className="min-w-0 flex-1">
                     <button
                       type="button"

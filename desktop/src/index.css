@@ -616,16 +616,16 @@ select {
 .app-sidebar-nav {
   display: flex;
   flex-direction: column;
-  padding-top: 10px;
-  padding-bottom: 10px;
+  padding-top: 20px;
+  padding-bottom: 20px;
   transition:
     padding 280ms cubic-bezier(0.22, 1, 0.36, 1),
     gap 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .app-sidebar-nav--expanded {
-  padding-right: 10px;
-  padding-left: 10px;
+  padding-right: 16px;
+  padding-left: 16px;
 }
 
 .app-sidebar-nav--collapsed {
@@ -653,18 +653,18 @@ select {
 }
 
 .app-sidebar-nav-item--expanded {
-  gap: 12px;
-  min-height: 36px;
-  padding: 7px 12px;
-  font-size: 13px;
-  line-height: 18px;
+  gap: 14px;
+  min-height: 44px;
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .app-sidebar-nav-item--collapsed {
   width: 40px;
   min-width: 40px;
   max-width: 40px;
-  height: 39px;
+  height: 44px;
   padding: 0;
   justify-content: center;
 }
