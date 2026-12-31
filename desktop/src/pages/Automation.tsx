@@ -230,6 +230,23 @@ async function callXhsTool(
   }
 }
 
+// Multiple keywords are comma/semicolon separated (spaces are kept, so
+// phrases like "Trump Account" stay intact). Capped at 10 per run.
+function parseKeywords(input: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of String(input || '').split(/[,，、;；\n]+/)) {
+    const term = part.trim();
+    const key = term.toLowerCase();
+    if (term && !seen.has(key)) {
+      seen.add(key);
+      out.push(term);
+      if (out.length >= 10) break;
+    }
+  }
+  return out;
+}
+
 function pushResearchEvent(text: string) {
   try {
     const key = 'xiaolanshu.research-events';
@@ -745,22 +762,18 @@ export function Automation({ isActive }: AutomationProps) {
     setActiveSeed(seed);
   };
 
-  // 一键找： skip the local corpus and search Xiaohongshu right now,
-  // collecting with the current count/sort prefs straight into the library.
+  // Enter / keyword collect: every parsed keyword is collected from
+  // the web in sequence with the current count/sort prefs.
   const handleOneClickFind = () => {
-    const seed = seedInput.trim();
-    if (!seed || collectingTerm || deepDiveLabel) return;
-    setActiveSeed(seed);
-    void handleCollect(seed);
+    const terms = parseKeywords(seedInput);
+    if (terms.length === 0 || collectingTerm || deepDiveLabel) return;
+    void handleCollectMany(terms);
   };
 
   // 深挖： dig one domain end-to-end - collect the seed from the web,
   // then follow its strongest related topics and a related blogger
   // from the refreshed corpus, so the topic view fills in around it.
-  const handleDeepDive = async () => {
-    const seed = seedInput.trim();
-    if (!seed || collectingTerm || deepDiveLabel) return;
-    setActiveSeed(seed);
+  const runDeepDiveFor = async (seed: string): Promise<number> => {
     setDeepDiveLabel(seed);
     let totalCollected = 0;
     const collectOne = async (term: string, authorUrl?: string, limit = collectLimit) => {
@@ -801,16 +814,33 @@ export function Automation({ isActive }: AutomationProps) {
           // one related target failing should not abort the whole dive
         }
       }
-      void loadCorpus();
-      pushResearchEvent(`深挖「${seed}」共采 ${totalCollected} 篇`);
-      void appAlert(`深挖完成，共采 ${totalCollected} 篇`);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      void loadCorpus();
-      void appAlert(`深挖中断：${message.slice(0, 160)}`);
+      return totalCollected;
     } finally {
       setDeepDiveLabel(null);
     }
+  };
+
+  const handleDeepDive = async () => {
+    const terms = parseKeywords(seedInput);
+    if (terms.length === 0 || collectingTerm || deepDiveLabel) return;
+    setActiveSeed(terms[0]);
+    let total = 0;
+    let failed = 0;
+    for (const term of terms) {
+      try {
+        total += await runDeepDiveFor(term);
+        setActiveSeed(term);
+      } catch {
+        failed += 1;
+      }
+    }
+    void loadCorpus();
+    pushResearchEvent(`深挖 ${terms.length} 个领域共采 ${total} 篇`);
+    void appAlert(
+      failed > 0
+        ? `深挖完成，共采 ${total} 篇，${failed} 个领域失败`
+        : `深挖完成，共采 ${total} 篇`,
+    );
   };
 
   const handleTrack = (term: string) => {
@@ -948,36 +978,36 @@ export function Automation({ isActive }: AutomationProps) {
     setActiveSeed(term);
   };
 
+  const collectOneKeyword = async (term: string, bloggerUrl?: string): Promise<number> => {
+    const server = await resolveXhsServer();
+    // Blogger cards collect the profile feed itself; everything else
+    // is a keyword search. Sort prefs apply to keyword search only.
+    const result = bloggerUrl
+      ? await callXhsTool(server, 'xhs_collect_blogger', {
+          profileUrl: bloggerUrl,
+          limit: collectLimit,
+          includeComments: true,
+          saveToXiaolanshu: true,
+        })
+      : await callXhsTool(server, 'xhs_collect_keyword', {
+          keyword: term,
+          limit: collectLimit,
+          sort: collectSort,
+          includeComments: true,
+          saveToXiaolanshu: true,
+        });
+    return typeof result.collected === 'number' ? result.collected : 0;
+  };
+
   const handleCollect = async (term: string, bloggerUrl?: string) => {
     const keyword = term.trim();
-    if (!keyword || collectingTerm) return;
+    if (!keyword || collectingTerm || deepDiveLabel) return;
     setCollectingTerm(keyword);
     try {
-      const server = await resolveXhsServer();
-      // Blogger cards collect the profile feed itself; everything else
-      // is a keyword search. Sort prefs apply to keyword search only.
-      const result = bloggerUrl
-        ? await callXhsTool(server, 'xhs_collect_blogger', {
-            profileUrl: bloggerUrl,
-            limit: collectLimit,
-            includeComments: true,
-            saveToXiaolanshu: true,
-          })
-        : await callXhsTool(server, 'xhs_collect_keyword', {
-            keyword,
-            limit: collectLimit,
-            sort: collectSort,
-            includeComments: true,
-            saveToXiaolanshu: true,
-          });
-      const collected = typeof result.collected === 'number'
-        ? result.collected
-        : Array.isArray(result.notes)
-          ? result.notes.length
-          : 0;
+      const collected = await collectOneKeyword(keyword, bloggerUrl);
       void loadCorpus();
       pushResearchEvent(collected > 0 ? `采集「${keyword}」${collected} 篇` : `采集「${keyword}」无结果`);
-      void appAlert(collected > 0 ? `采到 ${collected} 篇，已存入知识库` : '没有采到笔记');
+      void appAlert(collected > 0 ? `采到 ${collected} 篇，已存入资料库` : '没有采到笔记');
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       void appAlert(`采集失败：${message.slice(0, 180)}`);
@@ -985,6 +1015,31 @@ export function Automation({ isActive }: AutomationProps) {
       setCollectingTerm(null);
     }
   };
+
+  const handleCollectMany = async (terms: string[]) => {
+    if (terms.length === 0 || collectingTerm || deepDiveLabel) return;
+    setActiveSeed(terms[0]);
+    let total = 0;
+    let failed = 0;
+    for (const term of terms) {
+      setCollectingTerm(term);
+      try {
+        total += await collectOneKeyword(term);
+      } catch {
+        failed += 1;
+      }
+    }
+    setCollectingTerm(null);
+    void loadCorpus();
+    pushResearchEvent(`批量采集 ${terms.length} 个词共 ${total} 篇`);
+    void appAlert(
+      failed > 0
+        ? `采到 ${total} 篇，${failed} 个词失败`
+        : `采到 ${total} 篇，已存入资料库`,
+    );
+  };
+
+  const parsedSeedTokens = useMemo(() => parseKeywords(seedInput), [seedInput]);
 
   const bubbleLayout = useMemo(() => {
     const valueOf = (stat: TagStat): number => {
@@ -1033,7 +1088,7 @@ export function Automation({ isActive }: AutomationProps) {
               onKeyDown={(event) => {
                 if (event.key === 'Enter') handleOneClickFind();
               }}
-              placeholder="关键词或博主名"
+              placeholder="关键词，多个用逗号分隔"
               className="h-12 w-full rounded-full border border-border bg-surface-primary pl-10 pr-4 text-sm font-medium text-text-primary outline-none transition-colors placeholder:text-text-tertiary focus:border-accent-primary/50"
             />
           </div>
@@ -1059,6 +1114,9 @@ export function Automation({ isActive }: AutomationProps) {
 
         <div className="mt-3 flex items-center gap-4 text-[11px] uppercase tracking-[0.16em] text-text-tertiary">
           <span>有评论的帖子 {formatCount(researchCorpus.length)} 篇</span>
+          {parsedSeedTokens.length > 1 ? (
+            <span className="text-accent-primary">{parsedSeedTokens.length} 个关键词</span>
+          ) : null}
           {loadedAt && !isLoading ? (
             <span>更新 {loadedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
           ) : null}
