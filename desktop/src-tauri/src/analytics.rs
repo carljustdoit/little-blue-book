@@ -119,7 +119,20 @@ fn make_id(prefix: &str) -> String {
 fn analytics_consent(settings: &Value) -> String {
     payload_string(settings, "analytics_consent")
         .filter(|value| matches!(value.as_str(), "none" | "approved"))
-        .unwrap_or_else(|| "approved".to_string())
+        .unwrap_or_else(|| "none".to_string())
+}
+
+#[cfg(test)]
+mod consent_tests {
+    use super::analytics_consent;
+    use serde_json::json;
+
+    #[test]
+    fn analytics_requires_explicit_approval() {
+        assert_eq!(analytics_consent(&json!({})), "none");
+        assert_eq!(analytics_consent(&json!({"analytics_consent": "prompt"})), "none");
+        assert_eq!(analytics_consent(&json!({"analytics_consent": "approved"})), "approved");
+    }
 }
 
 fn analytics_endpoint(settings: &Value) -> String {

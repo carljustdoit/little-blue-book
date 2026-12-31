@@ -1,5 +1,5 @@
 import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { MessageSquare, Settings as SettingsIcon, Folder, Dices, Pencil, ChevronDown, Sun, Moon, AlertCircle, Bell, Clock3, Edit, BookOpenText, Trash2, Crown, BadgeCheck, X, Loader2, ExternalLink, RefreshCw, Gift, Monitor, Box, ShieldCheck, Coins, Headphones, Sparkles, Puzzle } from 'lucide-react';
+import { MessageSquare, Settings as SettingsIcon, Folder, Pencil, ChevronDown, Sun, Moon, AlertCircle, Bell, Compass, Edit, BookOpenText, Trash2, Crown, BadgeCheck, X, Loader2, ExternalLink, RefreshCw, Gift, Monitor, Box, ShieldCheck, Coins, Headphones, Sparkles, Puzzle } from 'lucide-react';
 import { clsx } from 'clsx';
 import type { ImmersiveMode, ViewType } from '../features/app-shell/types';
 import { NotificationCenterDrawer } from './NotificationCenterDrawer';
@@ -45,13 +45,17 @@ type SidebarNavItem = {
 };
 
 const NAV_ITEMS: SidebarNavItem[] = [
-  { key: 'new-chat', view: 'redclaw', labelKey: 'nav.newChat', icon: Edit, redclawAction: 'new', primary: true },
-  { key: 'search', view: 'knowledge', labelKey: 'nav.search', icon: BookOpenText, primary: true },
-  { key: 'assets', view: 'subjects', labelKey: 'nav.assets', icon: Folder, primary: true },
-  { key: 'automation', view: 'automation', labelKey: 'nav.automation', icon: Clock3, primary: true },
+  { key: 'automation', view: 'automation', labelKey: 'nav.automation', icon: Compass, primary: true },
   { key: 'skills', view: 'skills', labelKey: 'nav.skills', icon: Puzzle, primary: true },
-  { key: 'free-creation', view: 'generation-studio', labelKey: 'nav.home', icon: Pencil },
-  { key: 'wander', view: 'wander', labelKey: 'nav.wander', icon: Dices },
+  // Library and Create sit at the bottom of the sidebar (mt-auto on
+  // Library in the renderer): research starts at the top, the raw
+  // library and creation are the last steps.
+  { key: 'search', view: 'knowledge', labelKey: 'nav.search', icon: BookOpenText, primary: true },
+  { key: 'new-chat', view: 'redclaw', labelKey: 'nav.newChat', icon: Edit, redclawAction: 'new', primary: true },
+  // Personal research fork: Free creation (generation-studio) and Wander
+  // are hidden from the sidebar to keep the daily path short. The pages
+  // and routes still exist in the bundle; remove these comments from
+  // NAV_ITEMS to restore them.
   // { id: 'archives', label: '档案', icon: Archive },
   // { id: 'skills', label: '技能库', icon: Lightbulb },
 ];
@@ -404,6 +408,7 @@ export function Layout({ children, currentView, onNavigate, immersiveMode = fals
           'app-sidebar-nav-item relative w-full rounded-xl transition-all font-normal inline-flex items-center',
           sidebarVisualCollapsed ? 'app-sidebar-nav-item--collapsed justify-center' : 'app-sidebar-nav-item--expanded',
           primary && 'app-sidebar-nav-item--primary',
+          key === 'search' && 'mt-auto',
           isActive
             ? 'app-sidebar-nav-item--active-special shadow-none'
             : 'app-sidebar-nav-item--plain'
@@ -411,7 +416,7 @@ export function Layout({ children, currentView, onNavigate, immersiveMode = fals
       >
         {key === 'new-chat' ? (
           <img
-            src={APP_BRAND.logoSrc}
+            src="/branding/app-icon.png"
             alt=""
             className="app-sidebar-nav-icon shrink-0 object-contain"
             aria-hidden="true"

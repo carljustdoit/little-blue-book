@@ -76,19 +76,19 @@ pub(crate) fn compact_host_runtime_context(context: &HostRuntimeContext) -> Stri
 
 pub(crate) fn app_brand_display_name() -> &'static str {
     match env!("CARGO_PKG_NAME") {
-        "beav" => "Beav",
+        "xiaolanshu" => "小蓝书",
         "thrive" => "Thrive",
         "redbox" => "RedBox",
-        _ => "App",
+        _ => "小蓝书",
     }
 }
 
 pub(crate) fn app_brand_slug() -> &'static str {
     match env!("CARGO_PKG_NAME") {
-        "beav" => "beav",
+        "xiaolanshu" => "xiaolanshu",
         "thrive" => "thrive",
         "redbox" => "redbox",
-        _ => "redbox",
+        _ => "xiaolanshu",
     }
 }
 

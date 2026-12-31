@@ -1,4 +1,5 @@
 import './browserControlBackground.js';
+import { getLocalApiToken } from './background/nativeTransport.js';
 
 const KNOWLEDGE_API_CANDIDATES = [
   {
@@ -59,7 +60,7 @@ const DEFAULT_PLUGIN_SETTINGS = {
   xhsBloggerCollectionMode: 'api',
   xhsSaveCommentsWithNote: true,
   saveToRedboxByDefault: true,
-  autoUpdateCheck: true,
+  autoUpdateCheck: false,
 };
 
 const USER_PROFILE_FEATURE_ENABLED = true;
@@ -821,7 +822,7 @@ function normalizePluginSettings(input = {}) {
     xhsBloggerCollectionMode: normalizeText(source.xhsBloggerCollectionMode) === 'tab' ? 'tab' : 'api',
     xhsSaveCommentsWithNote: source.xhsSaveCommentsWithNote !== false,
     saveToRedboxByDefault: source.saveToRedboxByDefault !== false,
-    autoUpdateCheck: source.autoUpdateCheck !== false,
+    autoUpdateCheck: source.autoUpdateCheck === true,
   };
 }
 
@@ -2265,6 +2266,10 @@ async function fetchKnowledgeJson(endpoint, path, init = {}) {
   const method = String(init.method || 'GET').toUpperCase();
   if (!headers.has('Content-Type') && init.method && init.method !== 'GET') {
     headers.set('Content-Type', 'application/json');
+  }
+  if (method === 'POST') {
+    const token = await getLocalApiToken().catch(() => null);
+    if (token && !headers.has('X-Local-Api-Token')) headers.set('X-Local-Api-Token', token);
   }
 
   pluginLog('http-request', {
@@ -8142,6 +8147,10 @@ async function fetchAccountsJson(path, init = {}) {
   const method = String(init.method || 'GET').toUpperCase();
   if (!headers.has('Content-Type') && init.method && init.method !== 'GET') {
     headers.set('Content-Type', 'application/json');
+  }
+  if (method === 'POST') {
+    const token = await getLocalApiToken().catch(() => null);
+    if (token && !headers.has('X-Local-Api-Token')) headers.set('X-Local-Api-Token', token);
   }
   pluginLog('accounts-http-request', { method, url });
   let response;

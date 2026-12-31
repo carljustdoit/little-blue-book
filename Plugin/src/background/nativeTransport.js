@@ -177,6 +177,39 @@ export async function sendNativeNotification(method, params = {}) {
   return postNativeMessage(buildNativeNotificationEnvelope(method, params));
 }
 
+let cachedLocalApiToken = null;
+let localApiTokenPromise = null;
+
+// The desktop local API requires a per-install token for write routes.
+// The token file is only readable by local processes, so the extension
+// obtains it from the pinned native messaging host (only this extension's
+// origin may connect to it). Returns null when the native host is not
+// installed/connected; callers then surface the server's 401.
+export async function getLocalApiToken() {
+  if (cachedLocalApiToken) return cachedLocalApiToken;
+  if (!localApiTokenPromise) {
+    localApiTokenPromise = (async () => {
+      try {
+        if (!nativePort) await connectNativeTransport({ silent: true }).catch(() => {});
+        if (!nativePort) return null;
+        const result = await requestNativeHost('getLocalApiToken', {}, 5_000).catch(() => null);
+        const token = typeof result?.token === 'string' ? result.token.trim() : '';
+        if (/^[A-Za-z0-9_-]{16,}$/.test(token)) cachedLocalApiToken = token;
+        return cachedLocalApiToken;
+      } catch {
+        return null;
+      } finally {
+        localApiTokenPromise = null;
+      }
+    })();
+  }
+  return localApiTokenPromise;
+}
+
+export function invalidateLocalApiToken() {
+  cachedLocalApiToken = null;
+}
+
 export function postNativeMessage(message) {
   if (!nativePort) return false;
   nativePort.postMessage(message);

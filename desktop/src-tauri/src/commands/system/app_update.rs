@@ -437,6 +437,9 @@ async fn check_app_update_native(
 
 #[tauri::command]
 pub(crate) async fn app_check_update(app: AppHandle, force: Option<bool>) -> Result<Value, String> {
+    if personal_fork_updates_disabled() {
+        return Ok(json!({"success": true, "hasUpdate": false, "message": "Upstream updates are disabled in this personal fork."}));
+    }
     let force = force.unwrap_or(false);
     check_app_update_native(&app, force, force).await
 }
@@ -529,6 +532,9 @@ async fn install_app_update_inner(app: &AppHandle) -> Result<Value, String> {
 
 #[tauri::command]
 pub(crate) async fn app_install_update(app: AppHandle) -> Result<Value, String> {
+    if personal_fork_updates_disabled() {
+        return Err("Upstream updates are disabled in this personal fork.".to_string());
+    }
     {
         let mut state = app_update_state()
             .lock()
@@ -575,6 +581,9 @@ pub(super) fn check_app_update(
     force: bool,
     force_notify: bool,
 ) -> Result<Value, String> {
+    if personal_fork_updates_disabled() {
+        return Ok(json!({"success": true, "hasUpdate": false, "message": "Upstream updates are disabled in this personal fork."}));
+    }
     let now = Instant::now();
     {
         let mut state = app_update_state()
@@ -655,6 +664,10 @@ pub(super) fn check_app_update(
             }))
         }
     }
+}
+
+fn personal_fork_updates_disabled() -> bool {
+    true
 }
 
 #[cfg(test)]

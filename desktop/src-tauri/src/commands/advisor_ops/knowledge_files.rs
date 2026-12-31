@@ -17,16 +17,16 @@ pub(super) fn handle_knowledge_channel(
     payload: &Value,
 ) -> Option<Result<Value, String>> {
     Some(match channel {
-        "advisors:pick-knowledge-files" => pick_knowledge_files_value(),
-        "advisors:pick-knowledge-folder" => pick_knowledge_folder_value(),
+        "advisors:pick-knowledge-files" => pick_knowledge_files_value(app),
+        "advisors:pick-knowledge-folder" => pick_knowledge_folder_value(app),
         "advisors:upload-knowledge" => upload_knowledge_value(app, state, payload),
         "advisors:delete-knowledge" => delete_knowledge_value(app, state, payload),
         _ => return None,
     })
 }
 
-fn pick_knowledge_files_value() -> Result<Value, String> {
-    let selected = pick_files_native("选择要导入该成员知识库的文件", false, true)?;
+fn pick_knowledge_files_value(app: &AppHandle) -> Result<Value, String> {
+    let selected = pick_files_native(app, "选择要导入该成员知识库的文件", false, true)?;
     let files = selected
         .into_iter()
         .map(|path| {
@@ -39,8 +39,8 @@ fn pick_knowledge_files_value() -> Result<Value, String> {
     Ok(json!({ "success": true, "files": files }))
 }
 
-fn pick_knowledge_folder_value() -> Result<Value, String> {
-    let selected = pick_files_native("选择要导入该成员知识库的文件夹", true, false)?;
+fn pick_knowledge_folder_value(app: &AppHandle) -> Result<Value, String> {
+    let selected = pick_files_native(app, "选择要导入该成员知识库的文件夹", true, false)?;
     let files = collect_advisor_knowledge_files(&selected)?
         .into_iter()
         .map(|path| {
@@ -72,7 +72,7 @@ fn upload_knowledge_value(
                 .collect::<Vec<_>>()
         })
         .map(Ok)
-        .unwrap_or_else(|| pick_files_native("选择要导入该成员知识库的文件", false, true))?;
+        .unwrap_or_else(|| pick_files_native(app, "选择要导入该成员知识库的文件", false, true))?;
     let imported = import_advisor_knowledge_files(state, &advisor_id, &selected)?;
     let imported_file_count = imported
         .get("files")

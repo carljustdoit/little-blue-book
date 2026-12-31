@@ -74,7 +74,7 @@ pub fn handle_system_channel(
                 "app:startup-migration-start" => crate::start_startup_migration(app, state),
                 "app:open-knowledge-api-guide" => app_actions::open_knowledge_api_guide(app),
                 "app:open-path" => app_actions::open_path(state, payload),
-                "settings:pick-workspace-dir" => app_actions::pick_workspace_dir(),
+                "settings:pick-workspace-dir" => app_actions::pick_workspace_dir(app),
                 "ai-model-manager:snapshot" => ai_model_ops::snapshot(state),
                 "ai-model-manager:resolve" => ai_model_ops::resolve(state, payload),
                 "ai-providers:fetch-models" => ai_model_ops::fetch_models(state, payload),

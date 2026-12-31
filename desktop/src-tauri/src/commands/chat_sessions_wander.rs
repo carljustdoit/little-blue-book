@@ -3545,7 +3545,7 @@ pub fn handle_chat_sessions_wander_channel(
                 Ok(json!(session))
             }
             "chat:pick-attachment" => {
-                let files = pick_files_native("选择要发送给 AI 的文件", false, false)?;
+                let files = pick_files_native(app, "选择要发送给 AI 的文件", false, false)?;
                 let Some(path) = files.into_iter().next() else {
                     return Ok(json!({ "success": true, "canceled": true }));
                 };

@@ -1,7 +1,7 @@
 export const DANGEROUS_ACTION_TEXT = /(save|submit|publish|delete|remove|refund|cancel order|ship order|change price|change inventory|change budget|enable ad|disable ad|保存|提交|发布|删除|移除|退款|取消订单|发货|改价|库存|预算|开启广告|关闭广告)/i;
 
 export const DANGEROUS_CDP_METHODS = /^(Browser\.close|Browser\.crash|Browser\.crashGpuProcess|Page\.crash|Page\.produceCompilationCache|Storage\.clearDataForOrigin|Network\.deleteCookies|Runtime\.terminateExecution|Target\.closeTarget)$/;
-export const STATE_CHANGING_CDP_METHODS = /^(Page\.navigate|Page\.reload|DOM\.set[A-Z].*|DOMStorage\.setDOMStorageItem|DOMStorage\.removeDOMStorageItem|Emulation\.set[A-Z].*|Network\.setCookie|Network\.clearBrowserCache|Network\.clearBrowserCookies|Storage\.clearDataForOrigin|Target\.closeTarget)$/;
+export const STATE_CHANGING_CDP_METHODS = /^(Page\.navigate|Page\.reload|Page\.set[A-Z].*|Page\.addScriptToEvaluateOnNewDocument|Page\.removeScriptToEvaluateOnNewDocument|DOM\.(set|remove|move|copyTo|replaceNode)[A-Z].*|DOMStorage\.(setDOMStorageItem|removeDOMStorageItem|clear)|Emulation\.set[A-Z].*|Network\.(set[A-Z].*|clearBrowserCache|clearBrowserCookies|emulateNetworkConditions)|Storage\.(set[A-Z].*|clearDataForOrigin|delete.*)|Fetch\.(enable|disable)|Input\..*|Runtime\.(evaluate|callFunctionOn)|Target\.closeTarget|Browser\.grantPermissions|Browser\.setPermission)$/;
 export const BROWSER_POLICY_CONTRACT_VERSION = 2;
 
 export const BROWSER_ACTION_LEVELS = {
@@ -112,13 +112,18 @@ export function classifyCdpMethod(method = '') {
   const name = String(method || '');
   if (!name || name === 'Target.getTargets') return BROWSER_ACTION_LEVELS.OBSERVE;
   if (DANGEROUS_CDP_METHODS.test(name) || STATE_CHANGING_CDP_METHODS.test(name)) return BROWSER_ACTION_LEVELS.STATE_CHANGING;
-  if (/^(Page\.captureScreenshot|DOMSnapshot\.|Accessibility\.|Performance\.|Log\.|Target\.get|Runtime\.evaluate|Runtime\.callFunctionOn)$/i.test(name)) {
+  if (/^(Page\.captureScreenshot|DOMSnapshot\.|Accessibility\.|Performance\.|Log\.|Target\.get)/i.test(name)) {
     return BROWSER_ACTION_LEVELS.OBSERVE;
   }
-  if (/^(Emulation\.clear|Page\.bringToFront|Page\.get|Network\.get|DOM\.get|CSS\.get|Runtime\.get)/i.test(name)) {
+  if (/^(Emulation\.clear|Page\.bringToFront|Page\.get|Network\.get|DOM\.get|CSS\.get|Runtime\.get|DOM\.requestNode|DOMSnapshot\.|HeapProfiler\.get)/i.test(name)) {
     return BROWSER_ACTION_LEVELS.OBSERVE;
   }
-  return BROWSER_ACTION_LEVELS.OBSERVE;
+  // Fail closed: Runtime.evaluate/callFunctionOn, Input dispatch and any
+  // unrecognized CDP method are state-changing and need an approval token.
+  // Previously these defaulted to OBSERVE, so cdp.send could run arbitrary
+  // JavaScript or synthesize clicks/keys without the approval that the
+  // equivalent page.evaluate / page.click actions require.
+  return BROWSER_ACTION_LEVELS.STATE_CHANGING;
 }
 
 export function assertBrowserActionAllowed(action, options = {}) {
@@ -131,8 +136,16 @@ export function buildBrowserPolicyDecision(action, options = {}) {
   const isHttpUrl = options.isHttpUrl || ((url) => /^https?:\/\//i.test(String(url || '')));
   const actionClass = action.actionClass || classifyBrowserActionPayload(action);
   const actionClassMetadata = BROWSER_ACTION_CLASS_METADATA[actionClass] || null;
-  const pageText = [action.selector, action.text, action.label, action.textRegex, action.url, action.currentUrl, action.method].filter(Boolean).join(' ');
   const actionType = String(action.type || '');
+  let cdpParamsText = '';
+  if (actionType === 'cdp.send' && action.params && typeof action.params === 'object') {
+    try {
+      cdpParamsText = JSON.stringify(action.params).slice(0, 4000);
+    } catch {
+      cdpParamsText = '';
+    }
+  }
+  const pageText = [action.selector, action.text, action.label, action.textRegex, action.url, action.currentUrl, action.method, cdpParamsText].filter(Boolean).join(' ');
   const pageBoundAction = ![
     'download.wait',
     'command.unsupported',
@@ -234,7 +247,7 @@ export function buildBrowserPolicyDecision(action, options = {}) {
   if (pageBoundAction && !isHttpUrl(action.currentUrl || action.url || '') && !actionType.startsWith('tab.create')) {
     return deniedPolicyDecision('denied_page_not_allowlisted', action, actionClass, actionClassMetadata, { approval });
   }
-  if ((actionType === 'page.click' || actionType === 'page.doubleClick' || actionType === 'page.type' || actionType.startsWith('input.')) && DANGEROUS_ACTION_TEXT.test(pageText)) {
+  if ((actionType === 'page.click' || actionType === 'page.doubleClick' || actionType === 'page.type' || actionType.startsWith('input.') || actionType === 'cdp.send') && DANGEROUS_ACTION_TEXT.test(pageText)) {
     return deniedPolicyDecision('denied_dangerous_action', action, actionClass, actionClassMetadata, { approval });
   }
   return {

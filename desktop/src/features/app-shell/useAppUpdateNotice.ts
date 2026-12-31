@@ -113,7 +113,7 @@ export function useAppUpdateNotice(openDownloadFailedLabel: string) {
           currentVersion: version,
           latestVersion: String(result.version || version),
           htmlUrl: String(result.htmlUrl || ''),
-          name: String(result.name || `Beav v${result.version || version}`),
+          name: String(result.name || `小蓝书 v${result.version || version}`),
           publishedAt: String(result.publishedAt || ''),
           body: String(result.body || ''),
           mode: 'current',

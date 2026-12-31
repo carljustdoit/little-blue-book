@@ -266,7 +266,20 @@ fn diagnostics_upload_approved(settings: &Value) -> bool {
         .get("diagnostics_upload_consent")
         .and_then(Value::as_str)
         .map(|value| value == "approved")
-        .unwrap_or(true)
+        .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod upload_consent_tests {
+    use super::diagnostics_upload_approved;
+    use serde_json::json;
+
+    #[test]
+    fn diagnostics_upload_requires_explicit_approval() {
+        assert!(!diagnostics_upload_approved(&json!({})));
+        assert!(!diagnostics_upload_approved(&json!({"diagnostics_upload_consent": "prompt"})));
+        assert!(diagnostics_upload_approved(&json!({"diagnostics_upload_consent": "approved"})));
+    }
 }
 
 pub fn upload_report_if_allowed(

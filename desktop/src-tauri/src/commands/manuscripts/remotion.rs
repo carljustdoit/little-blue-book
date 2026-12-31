@@ -217,7 +217,7 @@ Remotion 读取结果 JSON：{}\n\
             } else {
                 format!("{file_stem}-{resolution_preset}.{extension}")
             };
-            let picked = pick_save_file_native("选择导出位置", &default_name, Some(&export_dir))?;
+            let picked = pick_save_file_native(app, "选择导出位置", &default_name, Some(&export_dir))?;
             let Some(path) = picked else {
                 return Ok(json!({ "success": true, "canceled": true }));
             };

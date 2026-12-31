@@ -8,7 +8,7 @@ import { hasRenderableAssetUrl, resolveAssetUrl } from '../utils/pathManager';
 import { SAFE_REMARK_PLUGINS } from '../utils/markdownRemarkPlugins';
 import { buildRedClawAuthoringMessage } from '../utils/redclawAuthoring';
 import { appAlert, appConfirm } from '../utils/appDialogs';
-import { formatTimestampDateTime } from '../utils/time';
+import { formatTimestampDate, formatTimestampDateTime } from '../utils/time';
 import { SelectMenu } from '../components/ui/SelectMenu';
 import { CaptureJobsBar } from '../features/capture/CaptureJobsBar';
 import { APP_BRAND } from '../config/brand';
@@ -46,6 +46,9 @@ import {
 const GLOBAL_KNOWLEDGE_SEARCH_EVENT = 'redbox:global-knowledge-search';
 const GLOBAL_KNOWLEDGE_SEARCH_STORAGE_KEY = 'redbox:global-knowledge-search-query';
 const KNOWLEDGE_SORT_OPTIONS = [
+    { value: 'likes-desc', label: '点赞最高' },
+    { value: 'collects-desc', label: '收藏最高' },
+    { value: 'comments-desc', label: '评论最多' },
     { value: 'updated-desc', label: '最新采集' },
     { value: 'created-desc', label: '笔记时间' },
     { value: 'title-asc', label: '标题 A-Z' },
@@ -161,7 +164,7 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
     const [selectedTag, setSelectedTag] = useState<string | null>(null);
     const [selectedKnowledgeIds, setSelectedKnowledgeIds] = useState<Set<string>>(() => new Set());
     const [isBatchDeleting, setIsBatchDeleting] = useState(false);
-    const [sortOrder, setSortOrder] = useState<KnowledgeSortOrder>('updated-desc');
+    const [sortOrder, setSortOrder] = useState<KnowledgeSortOrder>('likes-desc');
     const [visibleItemCount, setVisibleItemCount] = useState(KNOWLEDGE_RENDER_BATCH_SIZE);
     const [isAllTagsDrawerOpen, setIsAllTagsDrawerOpen] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
@@ -325,9 +328,8 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
 
     const embeddedUsesSingleColumn = isEmbedded && embeddedViewportWidth > 0 && embeddedViewportWidth < 640;
     const embeddedUsesCompactCard = isEmbedded && embeddedViewportWidth > 0 && embeddedViewportWidth < 420;
-    const knowledgeColumnsClass = isEmbedded
-        ? (embeddedUsesSingleColumn ? 'columns-1' : 'columns-2')
-        : 'columns-3 md:columns-4 xl:columns-5 2xl:columns-6';
+    // Personal fork: editorial list rows instead of masonry image grid.
+    const knowledgeColumnsClass = 'flex flex-col divide-y divide-border';
 
     // 功能开关
     const vectorRecommendationEnabled = useFeatureFlag('vectorRecommendation');
@@ -958,7 +960,6 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
             { key: 'zhihu-answer' as const, label: '知乎回答', count: counts['zhihu-answer'] },
             { key: 'zhihu-article' as const, label: '知乎文章', count: counts['zhihu-article'] },
             ...(SHOW_WECHAT_KNOWLEDGE_ACTIONS ? [{ key: 'wechat-article' as const, label: '公众号文章', count: counts['wechat-article'] }] : []),
-            { key: 'youtube' as const, label: 'YouTube', count: counts.youtube },
             { key: 'docs' as const, label: '文档', count: counts.docs },
         ].filter((item) => item.key === 'all' || item.count > 0);
     }, [kindCounts, knowledgeItems.length]);
@@ -977,6 +978,9 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
             if (selectedTypeFilter !== 'all' && item.kind !== selectedTypeFilter) {
                 return false;
             }
+            if (item.kind === 'youtube') {
+                return false; // personal fork: YouTube items hidden
+            }
             if (selectedTag && !item.tags.includes(selectedTag)) {
                 return false;
             }
@@ -993,6 +997,15 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
         }
 
         return [...filtered].sort((a, b) => {
+            if (sortOrder === 'likes-desc') {
+                return (b.note?.stats?.likes || 0) - (a.note?.stats?.likes || 0) || (b.note?.stats?.collects || 0) - (a.note?.stats?.collects || 0);
+            }
+            if (sortOrder === 'collects-desc') {
+                return (b.note?.stats?.collects || 0) - (a.note?.stats?.collects || 0) || (b.note?.stats?.likes || 0) - (a.note?.stats?.likes || 0);
+            }
+            if (sortOrder === 'comments-desc') {
+                return (b.note?.stats?.comments || 0) - (a.note?.stats?.comments || 0) || (b.note?.stats?.likes || 0) - (a.note?.stats?.likes || 0);
+            }
             if (sortOrder === 'created-desc') {
                 return getSortTimestamp(b.createdAt) - getSortTimestamp(a.createdAt);
             }
@@ -1049,13 +1062,6 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
         observer.observe(trigger);
         return () => observer.disconnect();
     }, [hasMoreRenderedItems, isLoadingMore, loadMoreKnowledge, nextCursor, visibleKnowledgeItems.length]);
-
-    const resolveCoverAspectClass = (kind: KnowledgeCardItem['kind']) => {
-        if (kind === 'link-article' || kind === 'wechat-article' || kind === 'zhihu-answer' || kind === 'zhihu-article') {
-            return 'aspect-[4/3]';
-        }
-        return 'aspect-[3/4]';
-    };
 
     const handleAllTagsClick = useCallback(() => {
         if (selectedTag) {
@@ -1544,45 +1550,9 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
         }
     };
 
-    const getKnowledgeKindBadgeClass = (kind: KnowledgeCardItem['kind']) => {
-        switch (kind) {
-            case 'xhs-image':
-                return 'bg-rose-500/90 text-white';
-            case 'xhs-video':
-                return 'bg-red-500/90 text-white';
-            case 'xhs-blogger':
-                return 'bg-pink-600/90 text-white';
-            case 'xhs-comments':
-                return 'bg-rose-400/90 text-white';
-            case 'douyin-video':
-                return 'bg-neutral-900 text-white';
-            case 'bilibili':
-                return 'bg-sky-500/90 text-white';
-            case 'kuaishou':
-                return 'bg-orange-500/90 text-white';
-            case 'tiktok':
-                return 'bg-neutral-900 text-white';
-            case 'reddit':
-                return 'bg-orange-600/90 text-white';
-            case 'x':
-                return 'bg-slate-900 text-white';
-            case 'instagram':
-                return 'bg-fuchsia-600/90 text-white';
-            case 'link-article':
-                return 'bg-sky-500/90 text-white';
-            case 'wechat-article':
-                return 'bg-emerald-500/90 text-white';
-            case 'zhihu-answer':
-                return 'bg-blue-500/90 text-white';
-            case 'zhihu-article':
-                return 'bg-blue-500/90 text-white';
-            case 'youtube':
-                return 'bg-red-600/90 text-white';
-            case 'docs':
-                return 'bg-emerald-500/90 text-white';
-            default:
-                return 'bg-surface-tertiary text-text-primary';
-        }
+    const getKnowledgeKindBadgeClass = (_kind: KnowledgeCardItem['kind']) => {
+        // Editorial neutral chip for every kind (no rainbow platform colors).
+        return 'bg-[rgb(var(--color-text-primary)/0.85)] text-[rgb(var(--color-background))] backdrop-blur-md';
     };
 
     const renderNoteBody = (note: Note) => {
@@ -1993,7 +1963,7 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                     type="text"
                                     value={searchQuery}
                                     onChange={(event) => setSearchQuery(event.target.value)}
-                                    placeholder="搜索知识库..."
+                                    placeholder="搜索资料库..."
                                     autoFocus
                                     className="h-9 w-full rounded-xl border border-border/70 bg-surface-secondary/70 pl-8 pr-8 text-[12px] font-bold text-text-primary outline-none transition-all placeholder:text-text-tertiary/70 focus:bg-surface-elevated focus:ring-2 focus:ring-accent-primary/10"
                                 />
@@ -2033,7 +2003,8 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                         </button>
                     )}
 
-                    {(selectedTypeFilter === 'all' || selectedTypeFilter === 'youtube') && youtubeSummaryPendingCount > 0 && (
+                    {/* personal fork: YouTube summaries hidden (irrelevant to XHS research) */}
+                    {false && (
                         <button
                             type="button"
                             onClick={() => void handleRefreshYoutubeSummaries()}
@@ -2671,6 +2642,16 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                             <li><span className="font-bold text-text-primary">3.</span> 开启开发者模式，选择“加载已解压的扩展程序”。</li>
                                         </ol>
                                     </div>
+                                    <div className="mt-4 w-full max-w-[480px] rounded-xl border border-border/70 bg-surface-secondary/45 px-4 py-3 text-left">
+                                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-text-secondary">
+                                            资料怎么来
+                                        </div>
+                                        <ol className="mt-2 space-y-1.5 text-[12px] font-medium leading-5 text-text-tertiary">
+                                            <li><span className="font-bold text-text-primary">1.</span> 在方向雷达里点采集：按关键词、博主或全网热搜采帖子，自动存到这里。</li>
+                                            <li><span className="font-bold text-text-primary">2.</span> 用浏览器插件：刷到好帖子时手动保存。</li>
+                                            <li><span className="font-bold text-text-primary">3.</span> 同一话题反复采只会更新已有帖子，不会重复存。</li>
+                                        </ol>
+                                    </div>
                                     <div className="mt-7 w-full">
                                         {emptyVisualIndexSettingControl}
                                     </div>
@@ -2678,7 +2659,7 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                             ) : (
                                 <div className="text-center text-text-tertiary text-xs py-16">
                                     {isKnowledgeLibraryEmpty
-                                        ? '暂无内容，可使用插件保存网页内容，也可添加文档源'
+                                        ? '暂无内容，去方向雷达点采集，或用浏览器插件保存帖子'
                                         : '没有匹配到内容'}
                                 </div>
                             )
@@ -2730,8 +2711,8 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                                     }
                                                 }}
                                                 className={clsx(
-                                                    'relative mb-3 break-inside-avoid rounded-lg border bg-white shadow-sm p-4 transition-all',
-                                                    isSelected ? 'border-accent-primary ring-2 ring-accent-primary/15' : 'border-black/[0.04]'
+                                                    'relative px-4 py-3 transition-colors hover:bg-surface-secondary/50',
+                                                    isSelected ? 'bg-surface-secondary/70 shadow-[inset_2px_0_0_0_rgb(var(--color-accent-primary))]' : ''
                                                 )}
                                             >
                                                 {selectionButton}
@@ -2831,6 +2812,21 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                     }
 
                                     const note = item.note;
+                                    const noteMetaRow = (
+                                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-tertiary">
+                                            {note.author ? <span className="max-w-[160px] truncate">{note.author}</span> : null}
+                                            {note.createdAt ? <span>{formatTimestampDate(note.createdAt)}</span> : null}
+                                            {(note.stats?.likes || 0) > 0 ? (
+                                                <span className="inline-flex items-center gap-1"><Heart className="h-3 w-3" />{formatCompactCount(note.stats.likes)}</span>
+                                            ) : null}
+                                            {(note.stats?.collects || 0) > 0 ? (
+                                                <span className="inline-flex items-center gap-1"><Star className="h-3 w-3" />{formatCompactCount(note.stats.collects || 0)}</span>
+                                            ) : null}
+                                            {(note.stats?.comments || 0) > 0 ? (
+                                                <span className="inline-flex items-center gap-1"><MessageCircle className="h-3 w-3" />{formatCompactCount(note.stats.comments || 0)}</span>
+                                            ) : null}
+                                        </div>
+                                    );
                                     const orderedImages = orderImages(note.images || []);
                                     const coverImage = note.cover || orderedImages[0];
                                     const isTextArticleCard = (item.kind === 'link-article' || item.kind === 'wechat-article' || item.kind === 'zhihu-answer' || item.kind === 'zhihu-article') && !coverImage && !note.video;
@@ -2841,33 +2837,29 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                             key={item.id}
                                             onClick={() => void openNoteDetail(note)}
                                             className={clsx(
-                                                'relative mb-4 break-inside-avoid w-full text-left bg-white border rounded-lg shadow-sm transition-all duration-300',
-                                                isSelected ? 'border-accent-primary ring-2 ring-accent-primary/15' : 'border-black/[0.04]',
-                                                isTextArticleCard ? 'overflow-visible p-5' : 'overflow-hidden'
+                                                'group relative flex w-full text-left transition-colors hover:bg-surface-secondary/50',
+                                                isSelected ? 'bg-surface-secondary/70 shadow-[inset_2px_0_0_0_rgb(var(--color-accent-primary))]' : ''
                                             )}
                                         >
                                             {selectionButton}
                                             {isTextArticleCard ? (
-                                                <div className="min-w-0">
+                                                <div className="min-w-0 flex-1 px-4 py-3">
                                                     <div className="mb-2 flex items-center gap-2">
                                                         <span className={clsx('shrink-0 text-[9px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg shadow-sm border border-black/[0.02]', getKnowledgeKindBadgeClass(item.kind))}>
                                                             {getKnowledgeKindLabel(item.kind)}
                                                         </span>
                                                     </div>
                                                     <div className={clsx(
-                                                        'font-extrabold text-text-primary tracking-tight group-hover:text-accent-primary transition-colors',
+                                                        'knowledge-card-title font-extrabold text-text-primary tracking-tight group-hover:text-accent-primary transition-colors',
                                                         embeddedUsesCompactCard ? 'text-[14px] line-clamp-4' : 'text-[15px] line-clamp-3',
                                                     )}>
                                                         {note.title}
                                                     </div>
+                                                    {note.excerpt ? <p className="mt-1 line-clamp-2 text-xs leading-5 text-text-secondary">{note.excerpt}</p> : null}
+                                                    {noteMetaRow}
                                                 </div>
                                             ) : coverImage ? (
-                                                <div
-                                                    className={clsx(
-                                                        'relative w-full bg-black/[0.02] overflow-hidden',
-                                                        resolveCoverAspectClass(item.kind)
-                                                    )}
-                                                >
+                                                <div className="relative h-[92px] w-[124px] shrink-0 overflow-hidden bg-surface-secondary">
                                                     <span className={clsx('absolute top-3 right-3 z-10 text-[9px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg shadow-sm backdrop-blur-md border border-white/20', getKnowledgeKindBadgeClass(item.kind))}>
                                                         {getKnowledgeKindLabel(item.kind)}
                                                     </span>
@@ -2886,7 +2878,7 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                                     )}
                                                 </div>
                                             ) : note.video ? (
-                                                <div className="relative w-full aspect-[3/4] bg-black/[0.02] overflow-hidden flex items-center justify-center">
+                                                <div className="relative flex h-[92px] w-[124px] shrink-0 items-center justify-center overflow-hidden bg-surface-secondary">
                                                     <span className={clsx('absolute top-3 right-3 z-10 text-[9px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg shadow-sm backdrop-blur-md border border-white/20', getKnowledgeKindBadgeClass(item.kind))}>
                                                         {getKnowledgeKindLabel(item.kind)}
                                                     </span>
@@ -2904,12 +2896,7 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                                     </div>
                                                 </div>
                                             ) : (
-                                                <div
-                                                    className={clsx(
-                                                        'relative bg-black/[0.02] flex items-center justify-center text-text-tertiary',
-                                                        (item.kind === 'link-article' || item.kind === 'wechat-article' || item.kind === 'zhihu-answer' || item.kind === 'zhihu-article') ? 'aspect-[4/2.6]' : 'aspect-[3/4]'
-                                                    )}
-                                                >
+                                                <div className="relative flex h-[92px] w-[124px] shrink-0 items-center justify-center bg-surface-secondary text-text-tertiary">
                                                     <span className={clsx('absolute top-3 right-3 z-10 text-[9px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg shadow-sm backdrop-blur-md border border-white/20', getKnowledgeKindBadgeClass(item.kind))}>
                                                         {getKnowledgeKindLabel(item.kind)}
                                                     </span>
@@ -2917,8 +2904,10 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                                 </div>
                                             )}
                                             {!isTextArticleCard && (
-                                                <div className="p-4">
-                                                    <div className="text-[14px] font-extrabold text-text-primary line-clamp-2 leading-tight tracking-tight group-hover:text-accent-primary transition-colors">{note.title}</div>
+                                                <div className="min-w-0 flex-1 px-4 py-3">
+                                                    <div className="knowledge-card-title text-[15px] font-extrabold text-text-primary line-clamp-2 leading-tight tracking-tight group-hover:text-accent-primary transition-colors">{note.title}</div>
+                                                    {note.excerpt ? <p className="mt-1 line-clamp-2 text-xs leading-5 text-text-secondary">{note.excerpt}</p> : null}
+                                                    {noteMetaRow}
                                                 </div>
                                             )}
                                         </button>

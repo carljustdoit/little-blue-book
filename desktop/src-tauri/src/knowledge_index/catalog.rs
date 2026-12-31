@@ -38,6 +38,9 @@ pub(crate) struct KnowledgeCatalogSummary {
     pub status: Option<String>,
     pub sample_files: Vec<String>,
     pub file_count: i64,
+    pub likes: i64,
+    pub collects: i64,
+    pub comments_count: i64,
     pub item_hash: String,
     pub ready_for_wander: bool,
     pub wander_index_status: Option<String>,
@@ -106,6 +109,9 @@ fn row_to_summary(row: &rusqlite::Row<'_>) -> Result<KnowledgeCatalogSummary, ru
         status: row.get("status")?,
         sample_files: decode_json_list(row.get("sample_files_json")?),
         file_count: row.get("file_count")?,
+        likes: row.get("likes")?,
+        collects: row.get("collects")?,
+        comments_count: row.get("comments_count")?,
         item_hash: row.get("item_hash")?,
         ready_for_wander: false,
         wander_index_status: None,
@@ -276,6 +282,9 @@ fn list_page_from_connection(
     let order_by = match sort.unwrap_or("updated-desc") {
         "created-desc" => "created_at DESC, item_id DESC",
         "title-asc" => "title COLLATE NOCASE ASC, item_id ASC",
+        "likes-desc" => "likes DESC, collects DESC, updated_at DESC, item_id DESC",
+        "collects-desc" => "collects DESC, likes DESC, updated_at DESC, item_id DESC",
+        "comments-desc" => "comments_count DESC, likes DESC, updated_at DESC, item_id DESC",
         _ => "updated_at DESC, item_id DESC",
     };
     let ui_type_sql = ui_type_sql();
@@ -614,12 +623,12 @@ pub(crate) fn upsert_summaries(
                 item_id, workspace_id, kind, note_type, capture_kind, title, author, author_id, author_url, site_name,
                 source_url, folder_path, root_path, cover_url, thumbnail_url, preview_text,
                 scope, owner_type, owner_id, created_at, updated_at, language, has_video, has_transcript, tags_json, status,
-                item_hash, indexed_at, sample_files_json, file_count
+                item_hash, indexed_at, sample_files_json, file_count, likes, collects, comments_count
             ) VALUES (
                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,
                 ?9, ?10, ?11, ?12, ?13, ?14,
                 ?15, ?16, ?17, ?18, ?19, ?20, ?21,
-                ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30
+                ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33
             )
             ON CONFLICT(item_id) DO UPDATE SET
                 workspace_id = excluded.workspace_id,
@@ -650,7 +659,10 @@ pub(crate) fn upsert_summaries(
                 item_hash = excluded.item_hash,
                 indexed_at = excluded.indexed_at,
                 sample_files_json = excluded.sample_files_json,
-                file_count = excluded.file_count
+                file_count = excluded.file_count,
+                likes = excluded.likes,
+                collects = excluded.collects,
+                comments_count = excluded.comments_count
             "#,
             params![
                 item.item_id,
@@ -682,7 +694,10 @@ pub(crate) fn upsert_summaries(
                 item.item_hash,
                 crate::now_iso(),
                 serde_json::to_string(&item.sample_files).unwrap_or_else(|_| "[]".to_string()),
-                item.file_count
+                item.file_count,
+                item.likes,
+                item.collects,
+                item.comments_count
             ],
         )
         .map_err(|error| error.to_string())?;
@@ -787,7 +802,10 @@ mod tests {
                 item_hash TEXT NOT NULL DEFAULT '',
                 indexed_at TEXT NOT NULL DEFAULT '',
                 sample_files_json TEXT NOT NULL DEFAULT '[]',
-                file_count INTEGER NOT NULL DEFAULT 0
+                file_count INTEGER NOT NULL DEFAULT 0,
+                likes INTEGER NOT NULL DEFAULT 0,
+                collects INTEGER NOT NULL DEFAULT 0,
+                comments_count INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE knowledge_document_blocks (
                 source_id TEXT NOT NULL,
@@ -855,6 +873,9 @@ mod tests {
             status: None,
             sample_files: Vec::new(),
             file_count: 0,
+            likes: 0,
+            collects: 0,
+            comments_count: 0,
             item_hash: String::new(),
             ready_for_wander: false,
             wander_index_status: None,

@@ -1753,7 +1753,7 @@ function applyPersistedRuntimeEventsToMessages(
   return next;
 }
 
-const SELECTED_CHAT_MODEL_KEY_STORAGE = 'beav.chat.selectedChatModelKey';
+const SELECTED_CHAT_MODEL_KEY_STORAGE = 'xiaolanshu.chat.selectedChatModelKey';
 
 function loadPersistedChatModelKey(): string {
   try {

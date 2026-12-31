@@ -154,7 +154,7 @@ pub fn handle_advisor_channel(
             }
             "advisors:generate-persona" => handle_persona_channel(state, channel, payload)
                 .unwrap_or_else(|| Err("成员角色生成动作未注册".to_string())),
-            "advisors:select-avatar" => handle_avatar_channel(state, channel)
+            "advisors:select-avatar" => handle_avatar_channel(app, state, channel)
                 .unwrap_or_else(|| Err("成员头像动作未注册".to_string())),
             "advisors:youtube-runner-status"
             | "advisors:fetch-youtube-info"

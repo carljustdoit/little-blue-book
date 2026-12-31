@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) fn handle_richpost_channel(
-    _app: &AppHandle,
+    app: &AppHandle,
     state: &State<'_, AppState>,
     channel: &str,
     payload: &Value,
@@ -182,7 +182,7 @@ pub(super) fn handle_richpost_channel(
                 .unwrap_or_else(|| "redbox-richpost".to_string());
             let archive_name = format!("{file_stem}-{}.zip", now_ms());
             let picked =
-                pick_save_file_native("选择导出压缩包位置", &archive_name, Some(&export_dir))?;
+                pick_save_file_native(app, "选择导出压缩包位置", &archive_name, Some(&export_dir))?;
             let Some(path) = picked else {
                 return Ok(json!({ "success": true, "canceled": true }));
             };

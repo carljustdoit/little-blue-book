@@ -33,6 +33,7 @@ mod tests {
                 "writing-style",
                 "wwud",
                 "xhs-comment-insight",
+                "xhs-opportunity-miner",
                 "xhs-title",
             ])
         );

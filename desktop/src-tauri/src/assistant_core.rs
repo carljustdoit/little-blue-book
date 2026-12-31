@@ -860,6 +860,156 @@ fn is_allowed_browser_ipc_origin(headers: &HashMap<String, String>) -> bool {
     )
 }
 
+const LOCAL_API_TOKEN_ENV: &str = "XIAOLANSHU_LOCAL_API_TOKEN";
+const LOCAL_API_TOKEN_FILE: &str = "local-api-token";
+const LOCAL_API_TOKEN_MIN_LEN: usize = 16;
+
+fn bound_host_is_loopback(host: &str) -> bool {
+    let normalized = host.trim().to_ascii_lowercase();
+    normalized == "localhost"
+        || normalized
+            .parse::<std::net::IpAddr>()
+            .map(|ip| ip.is_loopback())
+            .unwrap_or(false)
+}
+
+// DNS-rebinding defense for loopback-bound listeners: a browser page on an
+// attacker domain that resolves to 127.0.0.1 sends that domain as Host,
+// which legitimate local clients (extension, native tools, curl) never do.
+fn is_allowed_local_api_host(headers: &HashMap<String, String>, bound_loopback: bool) -> bool {
+    if !bound_loopback {
+        return true;
+    }
+    let Some(host) = headers.get("host") else {
+        return false;
+    };
+    let host = host.trim().to_ascii_lowercase();
+    let hostname = if let Some(rest) = host.strip_prefix('[') {
+        rest.split(']').next().unwrap_or("")
+    } else if let Some((name, _port)) = host.rsplit_once(':') {
+        name
+    } else {
+        host.as_str()
+    };
+    matches!(hostname, "localhost" | "127.0.0.1" | "::1")
+}
+
+fn local_api_token_from_env() -> Option<String> {
+    std::env::var(LOCAL_API_TOKEN_ENV)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| value.len() >= LOCAL_API_TOKEN_MIN_LEN)
+}
+
+fn read_or_create_local_api_token_at(path: &std::path::Path) -> Result<String, String> {
+    if let Ok(existing) = std::fs::read_to_string(path) {
+        let existing = existing.trim().to_string();
+        if existing.len() >= LOCAL_API_TOKEN_MIN_LEN {
+            return Ok(existing);
+        }
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let mut bytes = [0_u8; 32];
+    {
+        let mut file = std::fs::File::open("/dev/urandom")
+            .map_err(|error| format!("local API token generation failed: {error}"))?;
+        file.read_exact(&mut bytes)
+            .map_err(|error| format!("local API token generation failed: {error}"))?;
+    }
+    let token = bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    match options.open(path) {
+        Ok(mut file) => {
+            file.write_all(token.as_bytes())
+                .map_err(|error| error.to_string())?;
+            Ok(token)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            let existing = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
+            let existing = existing.trim().to_string();
+            if existing.len() >= LOCAL_API_TOKEN_MIN_LEN {
+                Ok(existing)
+            } else {
+                Err("local API token file exists but is invalid".to_string())
+            }
+        }
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn local_api_token_for_state(state: &State<'_, AppState>) -> Result<String, String> {
+    if let Some(token) = local_api_token_from_env() {
+        return Ok(token);
+    }
+    let root = state
+        .store_path
+        .parent()
+        .ok_or_else(|| "store root is unavailable for local API token".to_string())?;
+    read_or_create_local_api_token_at(&root.join(LOCAL_API_TOKEN_FILE))
+}
+
+fn extract_local_api_token(headers: &HashMap<String, String>) -> String {
+    if let Some(value) = headers.get("x-local-api-token") {
+        let value = value.trim();
+        if !value.is_empty() {
+            return value.to_string();
+        }
+    }
+    let auth = headers.get("authorization").map(|value| value.trim()).unwrap_or("");
+    auth.strip_prefix("Bearer ").unwrap_or(auth).trim().to_string()
+}
+
+fn local_api_tokens_match(provided: &str, expected: &str) -> bool {
+    if provided.is_empty() || provided.len() != expected.len() {
+        return false;
+    }
+    provided
+        .bytes()
+        .zip(expected.bytes())
+        .fold(0_u8, |acc, (a, b)| acc | (a ^ b))
+        == 0
+}
+
+fn request_has_valid_local_api_token(
+    app: &AppHandle,
+    headers: &HashMap<String, String>,
+) -> bool {
+    let state = app.state::<AppState>();
+    match local_api_token_for_state(&state) {
+        Ok(expected) => local_api_tokens_match(&extract_local_api_token(headers), &expected),
+        Err(_) => false,
+    }
+}
+
+// Block ordinary websites from reaching local APIs, including through CORS
+// preflight. Native clients do not send Origin; the extension needs access to
+// the local knowledge API. Origin is not authentication for local processes:
+// the device-local APIs additionally require loopback source, a loopback
+// Host header, and (for writes) the per-install local API token above.
+fn is_allowed_local_api_origin(headers: &HashMap<String, String>) -> bool {
+    let Some(origin) = headers.get("origin") else {
+        return true;
+    };
+    let Ok(parsed) = url::Url::parse(origin.trim()) else {
+        return false;
+    };
+    match parsed.scheme() {
+        "chrome-extension" => parsed.host_str().is_some_and(|host| {
+            host.len() == 32 && host.bytes().all(|byte| (b'a'..=b'p').contains(&byte))
+        }),
+        "http" | "https" => matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "::1")),
+        _ => false,
+    }
+}
+
 pub(crate) fn execute_assistant_message(
     app: &AppHandle,
     route_kind: &str,
@@ -948,6 +1098,44 @@ fn handle_assistant_connection(app: AppHandle, mut stream: TcpStream, addr: Sock
     .unwrap_or_else(|_| AssistantStateRecord::default());
     let (raw_headers, body) = parse_http_request_parts(&request);
     let (method, _path, headers) = parse_http_request_meta(&raw_headers);
+    if !is_allowed_local_api_origin(&headers) {
+        let _ = http_json_response(&mut stream, 403, "Forbidden", json!({
+            "success": false,
+            "error": "Local API does not accept requests from this browser origin"
+        }));
+        return;
+    }
+    if !is_allowed_local_api_host(&headers, bound_host_is_loopback(&assistant_snapshot.host)) {
+        let _ = http_json_response(&mut stream, 403, "Forbidden", json!({
+            "success": false,
+            "error": "Local API rejected request with unexpected Host header"
+        }));
+        return;
+    }
+    // Device-local APIs (full IPC bridge, knowledge ingest, account import)
+    // are never LAN-facing, even when the listener is bound to a non-loopback
+    // host for webhook routes. Writes additionally require the per-install
+    // local API token; health/OPTIONS stay open for discovery and preflight.
+    let is_device_local_api = is_browser_ipc_path(&path)
+        || is_accounts_api_path(&path)
+        || is_knowledge_api_path(&path, &assistant_snapshot);
+    if is_device_local_api && !addr.ip().is_loopback() {
+        let _ = http_json_response(&mut stream, 403, "Forbidden", json!({
+            "success": false,
+            "error": "Local API device endpoints only accept loopback clients"
+        }));
+        return;
+    }
+    if is_device_local_api
+        && method.eq_ignore_ascii_case("POST")
+        && !request_has_valid_local_api_token(&app, &headers)
+    {
+        let _ = http_json_response(&mut stream, 401, "Unauthorized", json!({
+            "success": false,
+            "error": "Local API token required or invalid (X-Local-Api-Token header)"
+        }));
+        return;
+    }
     if crate::is_acp_gateway_path(&path) {
         emit_assistant_log(&app, "assistant daemon matched route kind: acp");
         let acp_local_only = with_store(&app.state::<AppState>(), |store| {
@@ -1345,6 +1533,82 @@ mod tests {
 
         headers.insert("origin".to_string(), "https://example.com".to_string());
         assert!(!is_allowed_browser_ipc_origin(&headers));
+    }
+
+    #[test]
+    fn local_api_rejects_remote_and_opaque_browser_origins() {
+        let mut headers = HashMap::new();
+        assert!(is_allowed_local_api_origin(&headers));
+        headers.insert("origin".into(), "http://127.0.0.1:31937".into());
+        assert!(is_allowed_local_api_origin(&headers));
+        headers.insert("origin".into(), "chrome-extension://abcdefghijklmnopabcdefghijklmnop".into());
+        assert!(is_allowed_local_api_origin(&headers));
+        headers.insert("origin".into(), "https://example.com".into());
+        assert!(!is_allowed_local_api_origin(&headers));
+        headers.insert("origin".into(), "null".into());
+        assert!(!is_allowed_local_api_origin(&headers));
+    }
+
+    #[test]
+    fn local_api_host_check_blocks_dns_rebinding_when_loopback_bound() {
+        let mut headers = HashMap::new();
+        assert!(!is_allowed_local_api_host(&headers, true));
+        headers.insert("host".into(), "127.0.0.1:31937".into());
+        assert!(is_allowed_local_api_host(&headers, true));
+        headers.insert("host".into(), "localhost:31937".into());
+        assert!(is_allowed_local_api_host(&headers, true));
+        headers.insert("host".into(), "[::1]:31937".into());
+        assert!(is_allowed_local_api_host(&headers, true));
+        headers.insert("host".into(), "evil.example.com".into());
+        assert!(!is_allowed_local_api_host(&headers, true));
+        // Non-loopback bind is an explicit operator choice (webhooks).
+        assert!(is_allowed_local_api_host(&headers, false));
+        assert!(bound_host_is_loopback("127.0.0.1"));
+        assert!(bound_host_is_loopback("localhost"));
+        assert!(!bound_host_is_loopback("0.0.0.0"));
+    }
+
+    #[test]
+    fn local_api_token_extraction_and_matching() {
+        let mut headers = HashMap::new();
+        assert_eq!(extract_local_api_token(&headers), "");
+        headers.insert("x-local-api-token".into(), "  abc-token-123456  ".into());
+        assert_eq!(extract_local_api_token(&headers), "abc-token-123456");
+        headers.remove("x-local-api-token");
+        headers.insert("authorization".into(), "Bearer abc-token-123456".into());
+        assert_eq!(extract_local_api_token(&headers), "abc-token-123456");
+        headers.insert("authorization".into(), "Token abc".into());
+        assert_eq!(extract_local_api_token(&headers), "Token abc");
+
+        assert!(local_api_tokens_match("abc-token-123456", "abc-token-123456"));
+        assert!(!local_api_tokens_match("abc-token-123457", "abc-token-123456"));
+        assert!(!local_api_tokens_match("", "abc-token-123456"));
+        assert!(!local_api_tokens_match("short", "abc-token-123456"));
+    }
+
+    #[test]
+    fn local_api_token_file_is_created_and_reused() {
+        let dir = std::env::temp_dir().join(format!(
+            "xiaolanshu-local-api-token-test-{}-{}",
+            std::process::id(),
+            crate::now_ms()
+        ));
+        let path = dir.join("local-api-token");
+        let created = read_or_create_local_api_token_at(&path).expect("create token");
+        assert_eq!(created.len(), 64);
+        assert!(created.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        let reused = read_or_create_local_api_token_at(&path).expect("reuse token");
+        assert_eq!(created, reused);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path)
+                .expect("metadata")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o077, 0, "token file must not be group/other accessible");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
