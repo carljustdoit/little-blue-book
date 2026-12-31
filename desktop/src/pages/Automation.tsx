@@ -978,12 +978,12 @@ export function Automation({ isActive }: AutomationProps) {
           </div>
           <button
             type="button"
-            onClick={() => void handleExploreHot()}
-            disabled={exploringHot || collectingTerm !== null || deepDiveLabel !== null}
+            onClick={handleOneClickFind}
+            disabled={!seedInput.trim() || isLoading || collectingTerm !== null || deepDiveLabel !== null}
             className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-full bg-accent-primary px-6 text-sm font-bold text-[rgb(var(--color-primary-text))] transition-all hover:opacity-90 active:scale-95 disabled:opacity-40"
           >
             <Compass className="h-4 w-4" />
-            {exploringHot ? '加载中' : '一键找'}
+            {collectingTerm && collectingTerm === seedInput.trim() ? '采集中' : '找这个词'}
           </button>
           <button
             type="button"
@@ -1421,7 +1421,7 @@ export function Automation({ isActive }: AutomationProps) {
                 disabled={exploringHot}
                 className="text-xs font-bold text-accent-primary transition-opacity hover:underline disabled:opacity-50"
               >
-                {exploringHot ? '加载中' : '看全网'}
+                {exploringHot ? '加载中' : '一键找'}
               </button>
             </div>
             <div className="divide-y divide-border">
