@@ -7,8 +7,9 @@ import type { KnowledgeCatalogSummary } from '../features/knowledge/knowledgeMod
 // Input a seed (keyword / category / blogger name), expand it into candidate
 // directions from the local knowledge corpus (co-occurring tags and authors,
 // ranked by sample size and collect ratio), then track the ones worth
-// watching. Collection itself stays with the XHS MCP tools; the button on
-// each card copies a ready-to-paste collection instruction for the agent.
+// watching. The 采集 button calls xhs_collect_keyword directly through
+// the app's MCP channel (tools/call) and ingests into the knowledge base,
+// so one click collects with no chat round-trip and no model required.
 // A small research profile (pillars / peers / exclude, modeled on creator-
 // studio's channel profile) scopes relevance: exclude always wins over
 // tracked directions and candidates, pillars mark in-scope candidates.
@@ -115,6 +116,78 @@ function saveWatched(items: WatchedDirection[]) {
     window.localStorage.setItem(WATCH_STORAGE_KEY, JSON.stringify(items));
   } catch {
     // storage unavailable; watchlist lives in memory only
+  }
+}
+
+interface XhsMcpBridge {
+  list: () => Promise<unknown>;
+  call: (server: unknown, method: string, params?: unknown) => Promise<unknown>;
+}
+
+function xhsMcpBridge(): XhsMcpBridge | null {
+  const mcp = (window.ipcRenderer as unknown as { mcp?: XhsMcpBridge } | undefined)?.mcp;
+  return mcp && typeof mcp.call === 'function' ? mcp : null;
+}
+
+// Inline fallback used only when no xhs-mcp server is registered in
+// Settings > MCP. It resolves to the same server id as the registered
+// entry, so the MCP manager reuses one session either way.
+const XHS_INLINE_SERVER = {
+  id: 'mcp-xiaolanshu-xhs',
+  name: 'xiaolanshu-xhs',
+  enabled: true,
+  transport: 'stdio',
+  command: '/Users/carl.liu/nodejs/bin/node',
+  args: ['/Users/carl.liu/Documents/Codex/2026-12-30/new-chat/work/beav-review/xhs-mcp/server.mjs'],
+};
+
+async function resolveXhsServer(): Promise<unknown> {
+  const bridge = xhsMcpBridge();
+  if (bridge) {
+    try {
+      const response = (await bridge.list()) as { servers?: Array<Record<string, unknown>> } | null;
+      const found = (response?.servers || []).find((server) => {
+        if (server?.enabled === false) return false;
+        const haystack = [server?.name, server?.command, ...((server?.args as string[] | undefined) || [])]
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes('xhs-mcp') || haystack.includes('xiaolanshu-xhs');
+      });
+      if (found) return found;
+    } catch {
+      // fall through to the inline server
+    }
+  }
+  return XHS_INLINE_SERVER;
+}
+
+async function callXhsTool(
+  server: unknown,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const bridge = xhsMcpBridge();
+  if (!bridge) throw new Error('应用内 MCP 通道不可用');
+  const response = (await bridge.call(server, 'tools/call', { name, arguments: args })) as
+    | { success?: boolean; error?: unknown; response?: unknown }
+    | null
+    | undefined;
+  if (response && response.success === false) {
+    throw new Error(String(response.error || 'MCP 调用失败'));
+  }
+  const rpc = (response?.response ?? response) as
+    | { error?: { message?: string }; result?: Record<string, unknown> }
+    | undefined;
+  if (rpc?.error) throw new Error(String(rpc.error.message || 'MCP 调用失败'));
+  const result = (rpc?.result ?? rpc) as Record<string, unknown> | undefined;
+  const content = Array.isArray(result?.content) ? (result.content as Array<{ type?: string; text?: string }>) : [];
+  const text = content.find((entry) => entry?.type === 'text')?.text || '';
+  if (result?.isError) throw new Error(String(text || '采集失败').slice(0, 300));
+  if (!text) return (result || {}) as Record<string, unknown>;
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return (result || {}) as Record<string, unknown>;
   }
 }
 
@@ -238,6 +311,7 @@ export function Automation({ isActive }: AutomationProps) {
     exclude: '',
   });
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
+  const [collectingTerm, setCollectingTerm] = useState<string | null>(null);
 
   const loadCorpus = useCallback(async () => {
     setIsLoading(true);
@@ -365,13 +439,30 @@ export function Automation({ isActive }: AutomationProps) {
     setActiveSeed(term);
   };
 
-  const handleCopyCollectPrompt = async (term: string) => {
-    const prompt = `用 XHS MCP 的 xhs_collect_keyword 采集关键词"${term}"前 10 条笔记（带评论，saveToXiaolanshu=true 存入小蓝书知识库），然后汇总这个方向的热度、供给缺口和评论痛点。`;
+  const handleCollect = async (term: string) => {
+    const keyword = term.trim();
+    if (!keyword || collectingTerm) return;
+    setCollectingTerm(keyword);
     try {
-      await navigator.clipboard.writeText(prompt);
-      void appAlert('采集指令已复制，去对话里粘贴给 Agent 即可。');
-    } catch {
-      void appAlert(`复制失败，指令如下：\n${prompt}`);
+      const server = await resolveXhsServer();
+      const result = await callXhsTool(server, 'xhs_collect_keyword', {
+        keyword,
+        limit: 10,
+        includeComments: true,
+        saveToXiaolanshu: true,
+      });
+      const collected = typeof result.collected === 'number'
+        ? result.collected
+        : Array.isArray(result.notes)
+          ? result.notes.length
+          : 0;
+      void loadCorpus();
+      void appAlert(collected > 0 ? `采到 ${collected} 篇，已存入知识库` : '没有采到笔记');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      void appAlert(`采集失败：${message.slice(0, 180)}`);
+    } finally {
+      setCollectingTerm(null);
     }
   };
 
@@ -533,11 +624,12 @@ export function Automation({ isActive }: AutomationProps) {
                       <div className="mt-3 flex items-center gap-3">
                         <button
                           type="button"
-                          onClick={() => void handleCopyCollectPrompt(candidate.term)}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-accent-primary hover:underline"
+                          onClick={() => void handleCollect(candidate.term)}
+                          disabled={collectingTerm !== null}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-accent-primary hover:underline disabled:opacity-50"
                         >
                           <Copy className="h-3 w-3" />
-                          采集
+                          {collectingTerm === candidate.term ? '采集中' : '采集'}
                         </button>
                         {candidate.kind === 'author' ? (
                           <button
@@ -587,11 +679,12 @@ export function Automation({ isActive }: AutomationProps) {
                   </div>
                   <button
                     type="button"
-                    onClick={() => void handleCopyCollectPrompt(entry.seed)}
-                    className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-accent-primary hover:underline"
+                    onClick={() => void handleCollect(entry.seed)}
+                    disabled={collectingTerm !== null}
+                    className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-accent-primary hover:underline disabled:opacity-50"
                   >
                     <Copy className="h-3 w-3" />
-                    采集
+                    {collectingTerm === entry.seed ? '采集中' : '采集'}
                   </button>
                   <button
                     type="button"

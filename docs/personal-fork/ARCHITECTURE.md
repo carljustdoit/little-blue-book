@@ -235,6 +235,10 @@ video-director、wander-synthesis、writing-style、wwud，加上我们自加的
 页面顶部有「档案」区（借 Creator Studio 的 Channel Profile）：方向（最多 5）、对标（最多 10）、不做——
 不做优先于一切：命中的候选直接过滤，并从追踪/方向/对标里摘掉；命中方向的候选标「方向内」。
 档案存 localStorage（`xiaolanshu.direction-radar.profile`）。状态行只报本地真实量（样本篇数、上次更新时间）。
+候选卡与追踪行的「采集」是真一键：经 app 的 `mcp:call` 通道（tools/call）直调
+`xhs_collect_keyword`（limit 10、带评论、直接入库），不走聊天、不需要模型；
+服务器在设置 MCP 里注册为 `xiaolanshu-xhs`，未注册时用同 id 的内联定义兜底。
+为此 xhs-mcp 的 stdio 支持双分帧：标准客户端 NDJSON，app 内 Content-Length 分帧，回复跟随请求分帧。
 
 ## 8. 操作红线（MCP 与浏览器）
 

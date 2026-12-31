@@ -15,7 +15,6 @@ import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import readline from 'node:readline';
 
 const SERVER_NAME = 'xiaolanshu-xhs-mcp';
 const SERVER_VERSION = '0.1.0';
@@ -1467,17 +1466,25 @@ async function callTool(name, args = {}) {
 // MCP stdio JSON-RPC plumbing
 // ---------------------------------------------------------------------------
 
-function writeMessage(message) {
-  process.stdout.write(`${JSON.stringify(message)}\n`);
+function writeMessage(message, framed = false) {
+  const body = JSON.stringify(message);
+  if (framed) {
+    // The 小蓝书 desktop app's MCP transport speaks Content-Length framing
+    // (like its bundled browser-control server); standard MCP clients use
+    // newline-delimited JSON. Reply in whichever framing the request used.
+    process.stdout.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+  } else {
+    process.stdout.write(`${body}\n`);
+  }
 }
 
-async function handleRpc(message) {
+async function handleRpc(message, framed = false) {
   const { id, method, params } = message;
   const respond = (result) => {
-    if (id !== undefined && id !== null) writeMessage({ jsonrpc: '2.0', id, result });
+    if (id !== undefined && id !== null) writeMessage({ jsonrpc: '2.0', id, result }, framed);
   };
   const respondError = (code, text) => {
-    if (id !== undefined && id !== null) writeMessage({ jsonrpc: '2.0', id, error: { code, message: text } });
+    if (id !== undefined && id !== null) writeMessage({ jsonrpc: '2.0', id, error: { code, message: text } }, framed);
   };
   try {
     switch (method) {
@@ -1522,20 +1529,53 @@ async function handleRpc(message) {
   }
 }
 
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 let rpcQueue = Promise.resolve();
-rl.on('line', (line) => {
-  const trimmed = line.trim();
-  if (!trimmed) return;
+let stdinBuffer = Buffer.alloc(0);
+
+function queueRpc(raw, framed) {
   rpcQueue = rpcQueue.then(async () => {
     let message;
     try {
-      message = JSON.parse(trimmed);
+      message = JSON.parse(raw);
     } catch {
       return;
     }
-    if (message && typeof message === 'object') await handleRpc(message);
+    if (message && typeof message === 'object') await handleRpc(message, framed);
   });
+}
+
+function drainStdio() {
+  for (;;) {
+    if (stdinBuffer.length === 0) return;
+    const head = stdinBuffer.toString('utf8', 0, Math.min(stdinBuffer.length, 15));
+    if (head.startsWith('Content-Length:')) {
+      const headerEnd = stdinBuffer.indexOf('\r\n\r\n');
+      if (headerEnd < 0) return;
+      const header = stdinBuffer.toString('utf8', 0, headerEnd);
+      const match = /Content-Length:\s*(\d+)/i.exec(header);
+      if (!match) {
+        stdinBuffer = stdinBuffer.subarray(headerEnd + 4);
+        continue;
+      }
+      const length = Number(match[1]);
+      const bodyStart = headerEnd + 4;
+      if (stdinBuffer.length < bodyStart + length) return;
+      const body = stdinBuffer.toString('utf8', bodyStart, bodyStart + length);
+      stdinBuffer = stdinBuffer.subarray(bodyStart + length);
+      queueRpc(body, true);
+      continue;
+    }
+    const newline = stdinBuffer.indexOf(0x0a);
+    if (newline < 0) return;
+    const line = stdinBuffer.toString('utf8', 0, newline);
+    stdinBuffer = stdinBuffer.subarray(newline + 1);
+    if (line.trim()) queueRpc(line, false);
+  }
+}
+
+process.stdin.on('data', (chunk) => {
+  stdinBuffer = Buffer.concat([stdinBuffer, chunk]);
+  drainStdio();
 });
 
 async function shutdownBrowser() {
@@ -1570,7 +1610,7 @@ async function shutdownBrowser() {
     client?.close();
   } catch {}
 }
-rl.on('close', () => {
+process.stdin.on('end', () => {
   void shutdownBrowser();
 });
 process.on('SIGTERM', () => {
