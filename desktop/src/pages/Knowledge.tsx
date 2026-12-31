@@ -1963,7 +1963,7 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                     type="text"
                                     value={searchQuery}
                                     onChange={(event) => setSearchQuery(event.target.value)}
-                                    placeholder="搜索知识库..."
+                                    placeholder="搜索资料库..."
                                     autoFocus
                                     className="h-9 w-full rounded-xl border border-border/70 bg-surface-secondary/70 pl-8 pr-8 text-[12px] font-bold text-text-primary outline-none transition-all placeholder:text-text-tertiary/70 focus:bg-surface-elevated focus:ring-2 focus:ring-accent-primary/10"
                                 />

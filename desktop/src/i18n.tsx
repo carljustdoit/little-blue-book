@@ -34,7 +34,7 @@ const zhCN = {
   'app.processing': '处理中...',
 
   'nav.newChat': '新对话',
-  'nav.search': '知识库',
+  'nav.search': '资料库',
   'nav.assets': '资产库',
   'nav.automation': '方向雷达',
   'nav.skills': '技能',
@@ -201,7 +201,7 @@ const enUS: Record<keyof typeof zhCN, string> = {
   'app.processing': 'Processing...',
 
   'nav.newChat': 'New chat',
-  'nav.search': 'Knowledge',
+  'nav.search': 'Library',
   'nav.assets': 'Assets',
   'nav.automation': 'Direction Radar',
   'nav.skills': 'Skills',
