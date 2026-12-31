@@ -159,7 +159,7 @@ extractXhsNotePayload / extractXhsCommentsPayload / scrollXhsSearchTab）与
 | 工具 | 行为 |
 |---|---|
 | `xhs_status` | 报告浏览器模式隔离配置的登录态，后端模式下还有 CLI 登录态 |
-| `xhs_search` | 关键词搜索（1–50 条，默认 20），sort=general/popular/latest，noteType=all/video/image；只读 |
+| `xhs_search` | 关键词搜索（1–50 条，默认 20），sort=general/popular/latest/likes/collects，noteType=all/video/image；只读（浏览器模式下 popular/likes/collects 按捕获卡的互动数本地排序） |
 | `xhs_hot` | 按分类（fashion/food/cosmetics/movie/career/love/home/gaming/travel/fitness）刷热门 feed，可选逐篇取详情 |
 | `xhs_get_note` | 单篇全文：标题/正文/作者/标签/赞藏评/图片/视频URL/评论（默认带评论，上限 50） |
 | `xhs_collect_keyword` | 搜索 + 逐篇访问，1.5–3.5s 随机节流（与扩展同节奏），上限 50，可选 `saveToXiaolanshu=true` 直接入库 |
@@ -236,7 +236,9 @@ video-director、wander-synthesis、writing-style、wwud，加上我们自加的
 不做优先于一切：命中的候选直接过滤，并从追踪/方向/对标里摘掉；命中方向的候选标「方向内」。
 档案存 localStorage（`xiaolanshu.direction-radar.profile`）。状态行只报本地真实量（样本篇数、上次更新时间）。
 候选卡与追踪行的「采集」是真一键：经 app 的 `mcp:call` 通道（tools/call）直调
-`xhs_collect_keyword`（limit 10、带评论、直接入库），不走聊天、不需要模型；
+`xhs_collect_keyword`（带评论、直接入库），不走聊天、不需要模型；
+篇数（10/20/30/50，默认 20）与排序（综合/最热/点赞/收藏）由页面选择器决定并持久化：
+最热/点赞面向找爆款，收藏偏向找值得囤的高价值内容；
 服务器在设置 MCP 里注册为 `xiaolanshu-xhs`，未注册时用同 id 的内联定义兜底。
 为此 xhs-mcp 的 stdio 支持双分帧：标准客户端 NDJSON，app 内 Content-Length 分帧，回复跟随请求分帧。
 
