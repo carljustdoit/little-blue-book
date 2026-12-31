@@ -2642,6 +2642,16 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                             <li><span className="font-bold text-text-primary">3.</span> 开启开发者模式，选择“加载已解压的扩展程序”。</li>
                                         </ol>
                                     </div>
+                                    <div className="mt-4 w-full max-w-[480px] rounded-xl border border-border/70 bg-surface-secondary/45 px-4 py-3 text-left">
+                                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-text-secondary">
+                                            资料怎么来
+                                        </div>
+                                        <ol className="mt-2 space-y-1.5 text-[12px] font-medium leading-5 text-text-tertiary">
+                                            <li><span className="font-bold text-text-primary">1.</span> 在方向雷达里点采集：按关键词、博主或全网热搜采帖子，自动存到这里。</li>
+                                            <li><span className="font-bold text-text-primary">2.</span> 用浏览器插件：刷到好帖子时手动保存。</li>
+                                            <li><span className="font-bold text-text-primary">3.</span> 同一话题反复采只会更新已有帖子，不会重复存。</li>
+                                        </ol>
+                                    </div>
                                     <div className="mt-7 w-full">
                                         {emptyVisualIndexSettingControl}
                                     </div>
@@ -2649,7 +2659,7 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                             ) : (
                                 <div className="text-center text-text-tertiary text-xs py-16">
                                     {isKnowledgeLibraryEmpty
-                                        ? '暂无内容，可使用插件保存网页内容，也可添加文档源'
+                                        ? '暂无内容，去方向雷达点采集，或用浏览器插件保存帖子'
                                         : '没有匹配到内容'}
                                 </div>
                             )
