@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Compass, Copy, Layers, Plus, Search, Trash2, TrendingUp, X } from 'lucide-react';
+import { Check, ChevronDown, Compass, Copy, Plus, Search, Trash2, TrendingUp, X } from 'lucide-react';
 import { appAlert } from '../utils/appDialogs';
 import type { KnowledgeCatalogSummary } from '../features/knowledge/knowledgeModel';
 
@@ -401,6 +401,9 @@ export function Automation({ isActive }: AutomationProps) {
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const [collectingTerm, setCollectingTerm] = useState<string | null>(null);
   const [semanticByItem, setSemanticByItem] = useState<Record<string, Record<CommentCategory, number>>>({});
+  const [showCollectSettings, setShowCollectSettings] = useState(false);
+  const [showProfilePanel, setShowProfilePanel] = useState(false);
+  const [showAllTags, setShowAllTags] = useState(false);
   const initialCollectPrefs = useMemo(loadCollectPrefs, []);
   const [collectLimit, setCollectLimit] = useState(initialCollectPrefs.limit);
   const [collectSort, setCollectSort] = useState<CollectSort>(initialCollectPrefs.sort);
@@ -664,13 +667,16 @@ export function Automation({ isActive }: AutomationProps) {
     }
   };
 
+  const visibleTags = showAllTags ? tagStats : tagStats.slice(0, 8);
+  const activeSortLabel = COLLECT_SORT_OPTIONS.find((option) => option.value === collectSort)?.label || '';
+
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-4xl px-6 py-8">
+      <div className="mx-auto w-full max-w-3xl px-6 py-10">
         <p className="text-[11px] uppercase tracking-[0.2em] text-text-tertiary">Direction Radar</p>
         <h1 className="mt-2 text-3xl text-text-primary">寻找新方向</h1>
 
-        <div className="mt-6 flex items-center gap-2">
+        <div className="mt-8 flex items-center gap-2">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" />
             <input
@@ -680,14 +686,14 @@ export function Automation({ isActive }: AutomationProps) {
                 if (event.key === 'Enter') handleExpand();
               }}
               placeholder="关键词或博主名"
-              className="h-11 w-full rounded-full border border-border bg-surface-primary pl-10 pr-4 text-sm font-medium text-text-primary outline-none transition-colors placeholder:text-text-tertiary focus:border-accent-primary/50"
+              className="h-12 w-full rounded-full border border-border bg-surface-primary pl-10 pr-4 text-sm font-medium text-text-primary outline-none transition-colors placeholder:text-text-tertiary focus:border-accent-primary/50"
             />
           </div>
           <button
             type="button"
             onClick={handleExpand}
             disabled={!seedInput.trim() || isLoading}
-            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent-primary px-5 text-sm font-bold text-[rgb(var(--color-primary-text))] transition-all hover:opacity-90 active:scale-95 disabled:opacity-40"
+            className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-full bg-accent-primary px-6 text-sm font-bold text-[rgb(var(--color-primary-text))] transition-all hover:opacity-90 active:scale-95 disabled:opacity-40"
           >
             <Compass className="h-4 w-4" />
             找方向
@@ -708,158 +714,144 @@ export function Automation({ isActive }: AutomationProps) {
           ) : null}
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-          <div className="flex items-center gap-1.5">
-            <span className="serif-label w-10 shrink-0 text-sm text-text-primary">篇数</span>
-            {COLLECT_LIMIT_OPTIONS.map((limit) => (
-              <button
-                key={limit}
-                type="button"
-                onClick={() => setCollectLimit(limit)}
-                className={
-                  limit === collectLimit
-                    ? 'rounded-full bg-accent-primary px-3 py-1 text-xs font-bold text-[rgb(var(--color-primary-text))]'
-                    : 'rounded-full border border-border px-3 py-1 text-xs font-bold text-text-secondary transition-colors hover:text-text-primary'
-                }
-              >
-                {limit}
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="serif-label w-10 shrink-0 text-sm text-text-primary">排序</span>
-            {COLLECT_SORT_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => setCollectSort(option.value)}
-                className={
-                  option.value === collectSort
-                    ? 'rounded-full bg-accent-primary px-3 py-1 text-xs font-bold text-[rgb(var(--color-primary-text))]'
-                    : 'rounded-full border border-border px-3 py-1 text-xs font-bold text-text-secondary transition-colors hover:text-text-primary'
-                }
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+        <div className="mt-5 flex flex-wrap items-center gap-x-7 gap-y-2">
+          <button
+            type="button"
+            onClick={() => setShowCollectSettings((prev) => !prev)}
+            aria-expanded={showCollectSettings}
+            className="serif-label inline-flex items-center gap-1.5 text-sm text-text-secondary transition-colors hover:text-text-primary"
+          >
+            采集设置
+            <span className="font-sans text-xs font-medium text-text-tertiary">
+              {collectLimit} 篇 · {activeSortLabel}
+            </span>
+            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showCollectSettings ? 'rotate-180' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowProfilePanel((prev) => !prev)}
+            aria-expanded={showProfilePanel}
+            className="serif-label inline-flex items-center gap-1.5 text-sm text-text-secondary transition-colors hover:text-text-primary"
+          >
+            档案
+            {profile.pillars.length + profile.peers.length + profile.exclude.length > 0 ? (
+              <span className="font-sans text-xs font-medium text-text-tertiary">
+                方向 {profile.pillars.length} · 对标 {profile.peers.length}
+                {profile.exclude.length > 0 ? ` · 不做 ${profile.exclude.length}` : ''}
+              </span>
+            ) : null}
+            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showProfilePanel ? 'rotate-180' : ''}`} />
+          </button>
         </div>
 
-        <section className="mt-6 border-y border-divider py-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base text-text-primary">档案</h2>
-            <span className="text-[11px] uppercase tracking-[0.16em] text-text-tertiary">不做优先</span>
-          </div>
-          <div className="mt-3 space-y-2.5">
-            {([
-              ['pillars', '方向', '加方向'],
-              ['peers', '对标', '加对标'],
-              ['exclude', '不做', '不做'],
-            ] as const).map(([group, label, placeholder]) => (
-              <div key={group} className="flex flex-wrap items-center gap-1.5">
-                <span className="serif-label w-10 shrink-0 text-sm text-text-primary">{label}</span>
-                {profile[group].map((term) => (
-                  <span
-                    key={term}
-                    className="inline-flex items-center gap-0.5 rounded-full border border-border bg-surface-primary py-0.5 pl-2.5 pr-1 text-xs font-medium text-text-primary"
-                  >
-                    {group === 'pillars' ? (
-                      <button type="button" onClick={() => handleExpandPillar(term)} className="transition-colors hover:text-accent-primary">
-                        {term}
-                      </button>
-                    ) : (
-                      <span>{term}</span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveProfileTerm(group, term)}
-                      className="rounded-full p-0.5 text-text-tertiary transition-colors hover:text-red-500"
-                      aria-label={`删除${term}`}
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
-                ))}
-                <span className="inline-flex items-center gap-0.5 rounded-full border border-dashed border-border px-2 py-0.5">
-                  <input
-                    value={profileDrafts[group]}
-                    onChange={(event) => setProfileDrafts((prev) => ({ ...prev, [group]: event.target.value }))}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') handleAddProfileTerm(group);
-                    }}
-                    placeholder={placeholder}
-                    className="w-16 bg-transparent text-xs font-medium text-text-primary outline-none placeholder:text-text-tertiary"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleAddProfileTerm(group)}
-                    disabled={!profileDrafts[group].trim()}
-                    className="rounded-full p-0.5 text-text-tertiary transition-colors hover:text-text-primary disabled:opacity-40"
-                    aria-label={`添加${label}`}
-                  >
-                    <Plus className="h-3 w-3" />
-                  </button>
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {tagStats.length > 0 ? (
-          <section className="mt-8">
-            <div className="flex items-center justify-between border-b border-divider pb-3">
-              <h2 className="text-base text-text-primary">标签</h2>
-              <span className="text-[11px] uppercase tracking-[0.16em] text-text-tertiary">共 {formatCount(corpusTotal)} 篇</span>
+        {showCollectSettings ? (
+          <div className="mt-4 space-y-2.5 border-t border-divider pt-4">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="serif-label w-10 shrink-0 text-sm text-text-primary">篇数</span>
+              {COLLECT_LIMIT_OPTIONS.map((limit) => (
+                <button
+                  key={limit}
+                  type="button"
+                  onClick={() => setCollectLimit(limit)}
+                  className={
+                    limit === collectLimit
+                      ? 'rounded-full bg-accent-primary px-3 py-1 text-xs font-bold text-[rgb(var(--color-primary-text))]'
+                      : 'rounded-full border border-border px-3 py-1 text-xs font-bold text-text-secondary transition-colors hover:text-text-primary'
+                  }
+                >
+                  {limit}
+                </button>
+              ))}
             </div>
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {tagStats.map((stat) => {
-                const topSemantic = COMMENT_CATEGORIES
-                  .map((category) => ({ category, count: stat.semantic[category] }))
-                  .filter((entry) => entry.count > 0)
-                  .sort((a, b) => b.count - a.count)
-                  .slice(0, 4);
-                const dateRange = stat.dateFrom && stat.dateTo
-                  ? `${formatMonth(stat.dateFrom)}–${formatMonth(stat.dateTo)}${stat.dateFrom.getTime() === stat.dateTo.getTime() ? '' : ''} · ${stat.dateSource === 'publish' ? '发帖' : '入库'}`
-                  : '';
-                return (
-                  <article key={stat.tag} className="rounded-xl border border-border bg-surface-primary p-4">
-                    <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="serif-label w-10 shrink-0 text-sm text-text-primary">排序</span>
+              {COLLECT_SORT_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setCollectSort(option.value)}
+                  className={
+                    option.value === collectSort
+                      ? 'rounded-full bg-accent-primary px-3 py-1 text-xs font-bold text-[rgb(var(--color-primary-text))]'
+                      : 'rounded-full border border-border px-3 py-1 text-xs font-bold text-text-secondary transition-colors hover:text-text-primary'
+                  }
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {showProfilePanel ? (
+          <section className="mt-4 border-t border-divider pt-4">
+            <div className="flex justify-end">
+              <span className="text-[11px] uppercase tracking-[0.16em] text-text-tertiary">不做优先</span>
+            </div>
+            <div className="mt-2 space-y-2.5">
+              {([
+                ['pillars', '方向', '加方向'],
+                ['peers', '对标', '加对标'],
+                ['exclude', '不做', '不做'],
+              ] as const).map(([group, label, placeholder]) => (
+                <div key={group} className="flex flex-wrap items-center gap-1.5">
+                  <span className="serif-label w-10 shrink-0 text-sm text-text-primary">{label}</span>
+                  {profile[group].map((term) => (
+                    <span
+                      key={term}
+                      className="inline-flex items-center gap-0.5 rounded-full border border-border bg-surface-primary py-0.5 pl-2.5 pr-1 text-xs font-medium text-text-primary"
+                    >
+                      {group === 'pillars' ? (
+                        <button type="button" onClick={() => handleExpandPillar(term)} className="transition-colors hover:text-accent-primary">
+                          {term}
+                        </button>
+                      ) : (
+                        <span>{term}</span>
+                      )}
                       <button
                         type="button"
-                        onClick={() => handleExpandPillar(stat.tag)}
-                        className="display-serif-title min-w-0 truncate text-left text-base text-text-primary transition-colors hover:text-accent-primary"
+                        onClick={() => handleRemoveProfileTerm(group, term)}
+                        className="rounded-full p-0.5 text-text-tertiary transition-colors hover:text-red-500"
+                        aria-label={`删除${term}`}
                       >
-                        {stat.tag}
+                        <X className="h-3 w-3" />
                       </button>
-                      <span className="shrink-0 text-xs text-text-secondary">{stat.noteCount} 篇</span>
-                    </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-secondary">
-                      {dateRange ? <span>{dateRange}</span> : null}
-                      <span>赞 {formatCount(stat.likesMedian)}</span>
-                      <span>藏 {formatCount(stat.collectsMedian)}</span>
-                      <span>评 {formatCount(stat.commentsMedian)}</span>
-                    </div>
-                    <p className="mt-2 truncate text-xs text-text-tertiary">
-                      评论 {stat.semanticTotal}
-                      {topSemantic.length > 0
-                        ? ` · ${topSemantic.map((entry) => `${entry.category} ${entry.count}`).join(' · ')}`
-                        : ''}
-                    </p>
-                  </article>
-                );
-              })}
+                    </span>
+                  ))}
+                  <span className="inline-flex items-center gap-0.5 border-b border-border px-0.5 py-0.5">
+                    <input
+                      value={profileDrafts[group]}
+                      onChange={(event) => setProfileDrafts((prev) => ({ ...prev, [group]: event.target.value }))}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') handleAddProfileTerm(group);
+                      }}
+                      placeholder={placeholder}
+                      className="serif-label w-20 bg-transparent text-sm text-text-primary outline-none placeholder:font-normal placeholder:text-text-tertiary"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAddProfileTerm(group)}
+                      disabled={!profileDrafts[group].trim()}
+                      className="rounded-full p-0.5 text-text-tertiary transition-colors hover:text-text-primary disabled:opacity-40"
+                      aria-label={`添加${label}`}
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </span>
+                </div>
+              ))}
             </div>
           </section>
         ) : null}
 
         {activeSeed ? (
-          <section className="mt-8">
+          <section className="mt-10">
             <div className="flex items-center gap-2 border-b border-divider pb-3">
               <TrendingUp className="h-4 w-4 text-accent-primary" />
               <h2 className="text-base text-text-primary">{activeSeed}</h2>
             </div>
             {candidates.length === 0 ? (
-              <div className="py-10 text-center">
+              <div className="py-12 text-center">
                 <p className="text-sm text-text-tertiary">还没有相关笔记。</p>
                 <button
                   type="button"
@@ -872,75 +864,70 @@ export function Automation({ isActive }: AutomationProps) {
                 </button>
               </div>
             ) : (
-              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="divide-y divide-border">
                 {candidates.map((candidate) => {
                   const isWatched = watchedSeeds.has(candidate.term.trim().toLowerCase());
+                  const isPeer = candidate.kind === 'author' && peerTerms.has(candidate.term.trim().toLowerCase());
                   return (
-                    <article
-                      key={`${candidate.kind}-${candidate.term}`}
-                      className="rounded-xl border border-border bg-surface-primary p-4"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-[10px] uppercase tracking-[0.18em] text-text-tertiary">
+                    <div key={`${candidate.kind}-${candidate.term}`} className="flex items-start gap-4 py-3.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate">
+                          <button
+                            type="button"
+                            onClick={() => handleExpandPillar(candidate.term)}
+                            className="display-serif-title text-base text-text-primary transition-colors hover:text-accent-primary"
+                          >
+                            {candidate.term}
+                          </button>
+                          <span className="ml-2 text-[11px] uppercase tracking-[0.14em] text-text-tertiary">
                             {candidate.kind === 'seed' ? '种子' : candidate.kind === 'tag' ? '标签' : '博主'}
-                            {termMatchesAny(candidate.term, profile.pillars) ? (
-                              <span className="ml-2 font-bold text-accent-primary">方向内</span>
-                            ) : null}
-                          </p>
-                          <h3 className="display-serif-title mt-1 truncate text-base text-text-primary">{candidate.term}</h3>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleTrack(candidate.term)}
-                          disabled={isWatched}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2.5 py-1 text-[11px] font-bold text-text-secondary transition-colors hover:border-accent-primary/40 hover:text-text-primary disabled:opacity-50"
-                        >
-                          {isWatched ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
-                          {isWatched ? '已追踪' : '追踪'}
-                        </button>
+                          </span>
+                          {termMatchesAny(candidate.term, profile.pillars) ? (
+                            <span className="ml-2 text-[11px] font-bold text-accent-primary">方向内</span>
+                          ) : null}
+                        </p>
+                        <p className="mt-1 text-xs text-text-secondary">
+                          {candidate.noteCount} 篇 · 赞 {formatCount(candidate.avgLikes)} · 藏 {formatCount(candidate.avgCollects)} · 藏/赞 {candidate.collectRatio ? candidate.collectRatio.toFixed(2) : '—'}
+                          {candidate.topTitle ? ` · 代表作：${candidate.topTitle}` : ''}
+                        </p>
                       </div>
-                      <div className="mt-3 flex items-center gap-4 text-xs text-text-secondary">
-                        <span>{candidate.noteCount} 篇</span>
-                        <span>赞 {formatCount(candidate.avgLikes)}</span>
-                        <span>藏 {formatCount(candidate.avgCollects)}</span>
-                        <span className="inline-flex items-center gap-1">
-                          <Layers className="h-3 w-3" />
-                          藏/赞 {candidate.collectRatio ? candidate.collectRatio.toFixed(2) : '—'}
-                        </span>
-                      </div>
-                      {candidate.topTitle ? (
-                        <p className="mt-2 truncate text-xs text-text-tertiary">代表作：{candidate.topTitle}</p>
-                      ) : null}
-                      <div className="mt-3 flex items-center gap-3">
+                      <div className="flex shrink-0 items-center gap-3 pt-0.5">
                         <button
                           type="button"
                           onClick={() => void handleCollect(candidate.term, candidate.kind === 'author' ? candidate.authorUrl : undefined)}
                           disabled={collectingTerm !== null}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-accent-primary hover:underline disabled:opacity-50"
+                          className="text-xs font-bold text-accent-primary transition-opacity hover:underline disabled:opacity-50"
                         >
-                          <Copy className="h-3 w-3" />
                           {collectingTerm === candidate.term ? '采集中' : '采集'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleTrack(candidate.term)}
+                          disabled={isWatched}
+                          className="inline-flex items-center gap-0.5 text-xs font-bold text-text-secondary transition-colors hover:text-text-primary disabled:opacity-50"
+                        >
+                          {isWatched ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
+                          {isWatched ? '已追踪' : '追踪'}
                         </button>
                         {candidate.kind === 'author' ? (
                           <button
                             type="button"
                             onClick={() => handleAddPeer(candidate.term)}
-                            disabled={peerTerms.has(candidate.term.trim().toLowerCase())}
-                            className="text-[11px] font-bold text-text-secondary transition-colors hover:text-text-primary disabled:opacity-50"
+                            disabled={isPeer}
+                            className="text-xs font-bold text-text-secondary transition-colors hover:text-text-primary disabled:opacity-50"
                           >
-                            {peerTerms.has(candidate.term.trim().toLowerCase()) ? '已对标' : '对标'}
+                            {isPeer ? '已对标' : '对标'}
                           </button>
                         ) : null}
                         <button
                           type="button"
                           onClick={() => handleExcludeTerm(candidate.term)}
-                          className="text-[11px] font-bold text-text-tertiary transition-colors hover:text-red-500"
+                          className="text-xs font-bold text-text-tertiary transition-colors hover:text-red-500"
                         >
                           不做
                         </button>
                       </div>
-                    </article>
+                    </div>
                   );
                 })}
               </div>
@@ -948,21 +935,71 @@ export function Automation({ isActive }: AutomationProps) {
           </section>
         ) : null}
 
+        {tagStats.length > 0 ? (
+          <section className="mt-10">
+            <div className="border-b border-divider pb-3">
+              <h2 className="text-base text-text-primary">标签</h2>
+            </div>
+            <div className="divide-y divide-border">
+              {visibleTags.map((stat) => {
+                const demand = stat.semantic['追问'] + stat.semantic['行动'];
+                const dateRange = stat.dateFrom && stat.dateTo
+                  ? `${formatMonth(stat.dateFrom)}–${formatMonth(stat.dateTo)} · ${stat.dateSource === 'publish' ? '发帖' : '入库'}`
+                  : '';
+                return (
+                  <div key={stat.tag} className="flex items-start justify-between gap-4 py-3">
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => handleExpandPillar(stat.tag)}
+                        className="display-serif-title truncate text-left text-base text-text-primary transition-colors hover:text-accent-primary"
+                      >
+                        {stat.tag}
+                      </button>
+                      <p className="mt-0.5 text-xs text-text-tertiary">
+                        {dateRange ? `${dateRange} · ` : ''}赞 {formatCount(stat.likesMedian)} · 藏 {formatCount(stat.collectsMedian)} · 评 {formatCount(stat.commentsMedian)} · 评论 {stat.semanticTotal}
+                        {demand > 0 ? (
+                          <>
+                            {' · '}追问 {stat.semantic['追问']} · 行动 {stat.semantic['行动']}
+                          </>
+                        ) : null}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-xs text-text-secondary">{stat.noteCount} 篇</span>
+                  </div>
+                );
+              })}
+            </div>
+            {tagStats.length > 8 ? (
+              <button
+                type="button"
+                onClick={() => setShowAllTags((prev) => !prev)}
+                className="mt-3 text-xs font-bold text-text-tertiary transition-colors hover:text-text-primary"
+              >
+                {showAllTags ? '收起' : `全部 ${tagStats.length} 个`}
+              </button>
+            ) : null}
+          </section>
+        ) : null}
+
         <section className="mt-10">
-          <div className="flex items-center justify-between border-b border-divider pb-3">
+          <div className="border-b border-divider pb-3">
             <h2 className="text-base text-text-primary">追踪</h2>
-            
           </div>
           {watchedStats.length === 0 ? (
-            <p className="py-8 text-center text-sm text-text-tertiary">
-              还没有追踪的方向。
-            </p>
+            <p className="py-8 text-center text-sm text-text-tertiary">还没有追踪的方向。</p>
           ) : (
             <div className="divide-y divide-border">
               {watchedStats.map(({ entry, summary }) => (
                 <div key={entry.seed} className="flex items-center gap-4 py-3">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-text-primary">{entry.seed}</p>
+                    <button
+                      type="button"
+                      onClick={() => handleExpandPillar(entry.seed)}
+                      className="display-serif-title truncate text-left text-base text-text-primary transition-colors hover:text-accent-primary"
+                    >
+                      {entry.seed}
+                    </button>
                     <p className="mt-0.5 text-xs text-text-tertiary">
                       {summary.noteCount} 篇 · 赞 {formatCount(summary.avgLikes)} · 藏 {formatCount(summary.avgCollects)}
                       {summary.topTitle ? ` · 代表作：${summary.topTitle}` : ''}
@@ -972,9 +1009,8 @@ export function Automation({ isActive }: AutomationProps) {
                     type="button"
                     onClick={() => void handleCollect(entry.seed)}
                     disabled={collectingTerm !== null}
-                    className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-accent-primary hover:underline disabled:opacity-50"
+                    className="shrink-0 text-xs font-bold text-accent-primary transition-opacity hover:underline disabled:opacity-50"
                   >
-                    <Copy className="h-3 w-3" />
                     {collectingTerm === entry.seed ? '采集中' : '采集'}
                   </button>
                   <button
