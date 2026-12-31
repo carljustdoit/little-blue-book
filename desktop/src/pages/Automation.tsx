@@ -80,7 +80,17 @@ const COLLECT_LIMIT_OPTIONS = [10, 20, 30, 50, 100];
 
 const COLLECT_PREFS_KEY = 'xiaolanshu.direction-radar.collect-prefs';
 
-function loadCollectPrefs(): { limit: number; sort: CollectSort } {
+const EXPLORE_SAMPLE_OPTIONS = [100, 300, 500, 1000];
+
+interface ExploreHotNote {
+  noteId: string;
+  title: string;
+  author: string;
+  likes: number;
+  url: string;
+}
+
+function loadCollectPrefs(): { limit: number; sort: CollectSort; sample: number } {
   try {
     const raw = window.localStorage.getItem(COLLECT_PREFS_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
@@ -88,9 +98,10 @@ function loadCollectPrefs(): { limit: number; sort: CollectSort } {
     const sort = COLLECT_SORT_OPTIONS.some((option) => option.value === parsed?.sort)
       ? (parsed.sort as CollectSort)
       : 'general';
-    return { limit, sort };
+    const sample = EXPLORE_SAMPLE_OPTIONS.includes(parsed?.sample) ? parsed.sample : 300;
+    return { limit, sort, sample };
   } catch {
-    return { limit: 20, sort: 'general' };
+    return { limit: 20, sort: 'general', sample: 300 };
   }
 }
 
@@ -418,21 +429,24 @@ export function Automation({ isActive }: AutomationProps) {
   const [showProfilePanel, setShowProfilePanel] = useState(false);
   const [showAllTags, setShowAllTags] = useState(false);
   const [exploreTerms, setExploreTerms] = useState<string[] | null>(null);
+  const [exploreNotes, setExploreNotes] = useState<ExploreHotNote[]>([]);
+  const [savingPostId, setSavingPostId] = useState<string | null>(null);
   const [exploringHot, setExploringHot] = useState(false);
   const initialCollectPrefs = useMemo(loadCollectPrefs, []);
   const [collectLimit, setCollectLimit] = useState(initialCollectPrefs.limit);
   const [collectSort, setCollectSort] = useState<CollectSort>(initialCollectPrefs.sort);
+  const [exploreSample, setExploreSample] = useState(initialCollectPrefs.sample);
 
   useEffect(() => {
     try {
       window.localStorage.setItem(
         COLLECT_PREFS_KEY,
-        JSON.stringify({ limit: collectLimit, sort: collectSort }),
+        JSON.stringify({ limit: collectLimit, sort: collectSort, sample: exploreSample }),
       );
     } catch {
       // storage unavailable; prefs live in memory only
     }
-  }, [collectLimit, collectSort]);
+  }, [collectLimit, collectSort, exploreSample]);
 
   const fetchCorpusItems = useCallback(async () => {
     const response = await (window.ipcRenderer.knowledge.listPage as (args: unknown) => Promise<{ items?: KnowledgeCatalogSummary[]; total?: number }>)({
@@ -591,6 +605,17 @@ export function Automation({ isActive }: AutomationProps) {
     () => new Set(profile.peers.map((term) => term.trim().toLowerCase())),
     [profile.peers],
   );
+
+  const exploreHashtags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const note of exploreNotes) {
+      for (const match of note.title.matchAll(/#([^#\s]{1,24})/g)) {
+        const tag = match[1].trim();
+        if (tag) counts.set(tag, (counts.get(tag) || 0) + 1);
+      }
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([tag]) => tag);
+  }, [exploreNotes]);
 
   const topicDetail = useMemo(() => {
     if (!activeSeed) return null;
@@ -770,20 +795,55 @@ export function Automation({ isActive }: AutomationProps) {
     setExploringHot(true);
     try {
       const server = await resolveXhsServer();
-      const result = await callXhsTool(server, 'xhs_explore_hot', { limit: 60 });
+      const result = await callXhsTool(server, 'xhs_explore_hot', { limit: exploreSample });
       const terms = Array.isArray(result.trendingQueries)
         ? result.trendingQueries.filter((term): term is string => typeof term === 'string' && term.trim().length > 0)
         : [];
-      if (terms.length === 0) {
+      const rawNotes = Array.isArray(result.notes) ? (result.notes as Array<Record<string, unknown>>) : [];
+      const notes: ExploreHotNote[] = rawNotes
+        .filter((note) => typeof note?.noteId === 'string' && typeof note?.url === 'string')
+        .map((note) => ({
+          noteId: note.noteId as string,
+          title: String(note.title || ''),
+          author: String(note.author || ''),
+          likes: Number(note.likes || 0),
+          url: note.url as string,
+        }))
+        .sort((a, b) => b.likes - a.likes)
+        .slice(0, 20);
+      if (terms.length === 0 && notes.length === 0) {
         void appAlert('暂时没拿到全网热搜，稍后再试。');
         return;
       }
       setExploreTerms(terms);
+      setExploreNotes(notes);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       void appAlert(`全网热搜没拿到：${message.slice(0, 160)}`);
     } finally {
       setExploringHot(false);
+    }
+  };
+
+  const handleSaveHotPost = async (post: ExploreHotNote) => {
+    if (savingPostId) return;
+    setSavingPostId(post.noteId);
+    try {
+      const server = await resolveXhsServer();
+      const detail = await callXhsTool(server, 'xhs_get_note', {
+        url: post.url,
+        includeComments: true,
+      });
+      await callXhsTool(server, 'xhs_save_notes', {
+        notes: [{ note: detail.note, comments: Array.isArray(detail.comments) ? detail.comments : [] }],
+      });
+      void loadCorpus();
+      void appAlert('已存入资料库');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      void appAlert(`存入失败：${message.slice(0, 160)}`);
+    } finally {
+      setSavingPostId(null);
     }
   };
 
@@ -906,12 +966,12 @@ export function Automation({ isActive }: AutomationProps) {
           </div>
           <button
             type="button"
-            onClick={handleOneClickFind}
-            disabled={!seedInput.trim() || isLoading || collectingTerm !== null || deepDiveLabel !== null}
+            onClick={() => void handleExploreHot()}
+            disabled={exploringHot || collectingTerm !== null || deepDiveLabel !== null}
             className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-full bg-accent-primary px-6 text-sm font-bold text-[rgb(var(--color-primary-text))] transition-all hover:opacity-90 active:scale-95 disabled:opacity-40"
           >
             <Compass className="h-4 w-4" />
-            {collectingTerm && collectingTerm === seedInput.trim() ? '采集中' : '一键找'}
+            {exploringHot ? '加载中' : '一键找'}
           </button>
           <button
             type="button"
@@ -986,6 +1046,24 @@ export function Automation({ isActive }: AutomationProps) {
                   {limit}
                 </button>
               ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="serif-label w-10 shrink-0 text-sm text-text-primary">样本</span>
+              {EXPLORE_SAMPLE_OPTIONS.map((sample) => (
+                <button
+                  key={sample}
+                  type="button"
+                  onClick={() => setExploreSample(sample)}
+                  className={
+                    sample === exploreSample
+                      ? 'rounded-full bg-accent-primary px-3 py-1 text-xs font-bold text-[rgb(var(--color-primary-text))]'
+                      : 'rounded-full border border-border px-3 py-1 text-xs font-bold text-text-secondary transition-colors hover:text-text-primary'
+                  }
+                >
+                  {sample}
+                </button>
+              ))}
+              <span className="text-[11px] text-text-tertiary">一键找扫多少帖子</span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="serif-label w-10 shrink-0 text-sm text-text-primary">排序</span>
@@ -1258,6 +1336,19 @@ export function Automation({ isActive }: AutomationProps) {
                 收起
               </button>
             </div>
+            {exploreHashtags.length > 0 ? (
+              <p className="mt-4 text-sm text-text-secondary">
+                话题线索：{' '}
+                {exploreHashtags.map((tag, index) => (
+                  <span key={tag}>
+                    {index > 0 ? ' · ' : ''}
+                    <button type="button" onClick={() => handleExpandPillar(tag)} className="font-medium text-text-primary transition-colors hover:text-accent-primary">
+                      #{tag}
+                    </button>
+                  </span>
+                ))}
+              </p>
+            ) : null}
             <div className="divide-y divide-border">
               {exploreTerms.map((term, index) => (
                 <div key={`${term}-${index}`} className="flex items-center gap-3 py-2.5">
@@ -1280,6 +1371,31 @@ export function Automation({ isActive }: AutomationProps) {
                 </div>
               ))}
             </div>
+            {exploreNotes.length > 0 ? (
+              <>
+                <p className="serif-label mt-6 text-sm text-text-primary">当下最热的帖子</p>
+                <div className="mt-2 divide-y divide-border">
+                  {exploreNotes.map((post) => (
+                    <div key={post.noteId} className="flex items-center gap-3 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="display-serif-title truncate text-base text-text-primary">{post.title || post.noteId}</p>
+                        <p className="mt-0.5 text-xs text-text-tertiary">
+                          {post.author ? `${post.author} · ` : ''}赞 {formatCount(post.likes)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveHotPost(post)}
+                        disabled={savingPostId !== null}
+                        className="shrink-0 text-xs font-bold text-accent-primary transition-opacity hover:underline disabled:opacity-50"
+                      >
+                        {savingPostId === post.noteId ? '存入中' : '存'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : null}
           </section>
         ) : null}
 

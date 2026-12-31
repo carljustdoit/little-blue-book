@@ -12,6 +12,7 @@
 // throttled (default 1.5-3.5s random between notes, like the extension).
 
 import { execFile, spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -332,6 +333,20 @@ const EXTRACT_TRENDING_SOURCE = `
   return { terms };
 })()`;
 
+const EXPLORE_CATEGORY_TABS = ['For you', 'Fashion', 'Food', 'Beauty', 'TV & movies', 'Career', 'Love & life', 'Home decor', 'Gaming', 'Travel', 'Fitness', 'Videos'];
+
+const CLICK_CATEGORY_TAB_SOURCE = `
+((tabName) => {
+  const candidates = Array.from(document.querySelectorAll('button, a, div, span'));
+  const el = candidates.find((node) => {
+    const text = String(node.textContent || '').trim();
+    return text === tabName && node.getBoundingClientRect().width > 0;
+  });
+  if (!el) return false;
+  el.click();
+  return true;
+})`;
+
 const EXTRACT_NOTE_SOURCE = `
 (() => {
   function parseCountText(value) {
@@ -627,6 +642,7 @@ class XhsBrowser {
     this.process = null;
     this.client = null;
     this.sessionId = null;
+    this.targetId = null;
     this.launchPromise = null;
   }
 
@@ -655,12 +671,42 @@ class XhsBrowser {
     ];
     if (String(process.env.XIAOLANSHU_XHS_MCP_HEADLESS || '').trim() === '1') {
       args.push('--headless=new');
+    } else {
+      // Stay in the background while collecting: one minimized window,
+      // timers not throttled while occluded. The window is raised only
+      // when the user must scan a login QR (see bringToFront).
+      args.push(
+        '--start-minimized',
+        '--disable-background-timer-throttling',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-renderer-backgrounding',
+      );
     }
     args.push('about:blank');
+    // Reuse a still-running browser for this profile instead of
+    // spawning a second Chrome (which exits via the singleton lock
+    // and leaves confusing orphans behind).
+    let client = null;
+    try {
+      const [port, wsPath] = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8')
+        .trim().split('\n').map((line) => line.trim());
+      if (port && wsPath) {
+        const existing = new CdpClient(`ws://127.0.0.1:${port}${wsPath}`);
+        await Promise.race([
+          existing.connect(),
+          sleep(3000).then(() => { throw new Error('connect timeout'); }),
+        ]);
+        client = existing;
+        log('reusing already-running browser for this profile');
+      }
+    } catch {
+      client = null;
+    }
+    const wsUrl = client ? null : await (async () => {
     log(`launching ${executable} (profile: ${profile})`);
     const child = spawn(executable, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     this.process = child;
-    const wsUrl = await new Promise((resolve, reject) => {
+    return new Promise((resolve, reject) => {
       let buffer = '';
       const timer = setTimeout(() => reject(new Error('Timed out waiting for Chrome DevTools endpoint')), 30_000);
       child.stderr.on('data', (chunk) => {
@@ -680,16 +726,31 @@ class XhsBrowser {
           this.process = null;
           this.client = null;
           this.sessionId = null;
+          this.targetId = null;
           this.launchPromise = null;
         }
         clearTimeout(timer);
         reject(new Error(`Browser exited early with code ${code}`));
       });
     });
-    const client = new CdpClient(wsUrl);
-    await client.connect();
+    })();
+    if (!client) {
+      client = new CdpClient(wsUrl);
+      await client.connect();
+    }
     this.client = client;
-    const { targetId } = await client.send('Target.createTarget', { url: 'about:blank' });
+    const { targetInfos } = await client.send('Target.getTargets').catch(() => ({ targetInfos: [] }));
+    const pageTargets = (targetInfos || []).filter((entry) => entry.type === 'page');
+    let targetId = (pageTargets.find((entry) => !String(entry.url || '').startsWith('about:blank')) || pageTargets[0])?.targetId;
+    for (const extra of pageTargets) {
+      if (extra.targetId !== targetId) {
+        await client.send('Target.closeTarget', { targetId: extra.targetId }).catch(() => {});
+      }
+    }
+    if (!targetId) {
+      ({ targetId } = await client.send('Target.createTarget', { url: 'about:blank' }));
+    }
+    this.targetId = targetId;
     const attached = await client.send('Target.attachToTarget', { targetId, flatten: true });
     this.sessionId = attached.sessionId;
     await client.send('Page.enable', {}, this.sessionId);
@@ -713,6 +774,18 @@ class XhsBrowser {
     return result.result ? result.result.value : undefined;
   }
 
+  async bringToFront() {
+    try {
+      if (this.targetId) {
+        const { windowId } = await this.client.send('Target.getWindowForTarget', { targetId: this.targetId });
+        if (windowId) {
+          await this.client.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } });
+        }
+      }
+      await this.client.send('Page.bringToFront', {}, this.sessionId);
+    } catch {}
+  }
+
   async navigate(url, settleMs = 1800) {
     await this.ensure();
     const loaded = this.client.waitEvent('Page.loadEventFired', this.sessionId, 30_000).catch(() => null);
@@ -723,7 +796,7 @@ class XhsBrowser {
   }
 
   async scrollPage(rounds) {
-    const clamped = Math.max(1, Math.min(12, Math.round(rounds || 4)));
+    const clamped = Math.max(1, Math.min(80, Math.round(rounds || 4)));
     await this.evaluate(
       `(async () => { for (let i = 0; i < ${clamped}; i += 1) { window.scrollTo(0, document.documentElement.scrollHeight); await new Promise((r) => setTimeout(r, 900)); } })()`,
     );
@@ -1199,7 +1272,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        limit: { type: 'number', description: 'Max notes to return (1-100, default 60)' },
+        limit: { type: 'number', description: 'Feed cards to scan (1-1000, default 300). Summaries only; use collect tools to store details.' },
       },
     },
   },
@@ -1287,6 +1360,8 @@ async function ensureLoggedInForSearch() {
   if (state && state.looksLikeLogin) {
     // Surface the QR modal for the user, then fail loud instead of
     // returning misleading empty results. The browser stays open.
+    // This is the one moment the minimized window is raised.
+    await browser.bringToFront();
     await browser.evaluate(`(() => {
       const els = Array.from(document.querySelectorAll('button, a, div, span'));
       const loginEl = els.find((el) => {
@@ -1464,28 +1539,48 @@ async function callTool(name, args = {}) {
       if (useBackendApi()) {
         throw new Error('xhs_explore_hot is browser-mode only; use xhs_hot in backend mode.');
       }
-      const limit = clampLimit(args.limit, 60);
-      let notes = [];
+      // Sample size here counts feed cards scanned (cheap summaries),
+      // not detail-collected posts; the 100-post collect cap still
+      // applies to xhs_collect_* tools. Scan cap is 1000.
+      const rawLimit = Math.round(Number(args.limit || 300));
+      const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 1000) : 300;
+      const byId = new Map();
       let trendingQueries = [];
-      for (const host of ['www.rednote.com', 'www.xiaohongshu.com']) {
-        await browser.navigate(`https://${host}/explore`, 5000);
-        await browser.scrollPage(Math.max(2, Math.ceil(limit / 16)));
-        await sleep(800);
-        // The explore feed is server-rendered (SSR state) and its hot
-        // search terms ride a querytrending response; after scrolling,
-        // later pages arrive as captured feed XHRs. Merge all three.
-        const feedPayload = await browser.evaluate(EXTRACT_FEED_SOURCE).catch(() => null);
-        const capturedPayload = await browser.evaluate(EXTRACT_LINKS_SOURCE).catch(() => null);
-        const trendingPayload = await browser.evaluate(EXTRACT_TRENDING_SOURCE).catch(() => null);
-        const byId = new Map();
-        for (const note of [...(feedPayload?.notes || []), ...(capturedPayload?.notes || [])]) {
+      const mergeNotes = (list) => {
+        for (const note of list || []) {
           if (note?.noteId && !byId.has(note.noteId)) byId.set(note.noteId, note);
         }
-        notes = [...byId.values()];
-        trendingQueries = Array.isArray(trendingPayload?.terms) ? trendingPayload.terms : [];
-        if (notes.length > 0 || trendingQueries.length > 0) break;
+      };
+      const capturePass = async () => {
+        const feedPayload = await browser.evaluate(EXTRACT_FEED_SOURCE).catch(() => null);
+        mergeNotes(feedPayload?.notes);
+        const capturedPayload = await browser.evaluate(EXTRACT_LINKS_SOURCE).catch(() => null);
+        mergeNotes(capturedPayload?.notes);
+        const trendingPayload = await browser.evaluate(EXTRACT_TRENDING_SOURCE).catch(() => null);
+        const terms = Array.isArray(trendingPayload?.terms) ? trendingPayload.terms : [];
+        if (terms.length > 0) trendingQueries = terms;
+      };
+      for (const host of ['www.rednote.com', 'www.xiaohongshu.com']) {
+        await browser.navigate(`https://${host}/explore`, 5000);
+        await browser.scrollPage(Math.min(60, Math.max(3, Math.ceil(limit / 16))));
+        await sleep(800);
+        await capturePass();
+        // Category tabs each fire their own feed request; walking them
+        // multiplies the sample well beyond the first SSR page.
+        if (byId.size < limit) {
+          for (const tab of EXPLORE_CATEGORY_TABS.slice(1)) {
+            if (byId.size >= limit) break;
+            const clicked = await browser.evaluate(`${CLICK_CATEGORY_TAB_SOURCE}(${JSON.stringify(tab)})`).catch(() => false);
+            if (!clicked) continue;
+            await sleep(2200);
+            await browser.scrollPage(3);
+            await sleep(500);
+            await capturePass();
+          }
+        }
+        if (byId.size > 0 || trendingQueries.length > 0) break;
       }
-      const sliced = notes.slice(0, limit);
+      const sliced = [...byId.values()].slice(0, limit);
       return { source: 'explore-feed', count: sliced.length, notes: sliced, trendingQueries };
     }
     case 'xhs_get_note': {
@@ -1725,12 +1820,63 @@ process.stdin.on('data', (chunk) => {
   drainStdio();
 });
 
+let instanceLockHeld = false;
+
+function instanceLockPath() {
+  const hash = crypto.createHash('sha1').update(defaultProfileDir()).digest('hex').slice(0, 12);
+  return path.join(os.tmpdir(), `xiaolanshu-xhs-mcp-${hash}.lock`);
+}
+
+function acquireInstanceLock() {
+  const lockPath = instanceLockPath();
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      fs.writeFileSync(lockPath, `${process.pid}\n`, { flag: 'wx' });
+      instanceLockHeld = true;
+      return true;
+    } catch (error) {
+      if (error?.code !== 'EEXIST') return true;
+      let ownerPid = NaN;
+      try {
+        ownerPid = Number(fs.readFileSync(lockPath, 'utf8').trim());
+      } catch {}
+      if (Number.isFinite(ownerPid) && ownerPid !== process.pid) {
+        let alive = true;
+        try {
+          process.kill(ownerPid, 0);
+        } catch {
+          alive = false;
+        }
+        if (alive) {
+          log(`another xhs-mcp instance (pid ${ownerPid}) already owns profile ${defaultProfileDir()}; exiting`);
+          return false;
+        }
+      }
+      try {
+        fs.unlinkSync(lockPath);
+      } catch {}
+    }
+  }
+  return true;
+}
+
+function releaseInstanceLock() {
+  if (!instanceLockHeld) return;
+  instanceLockHeld = false;
+  try {
+    const lockPath = instanceLockPath();
+    if (Number(fs.readFileSync(lockPath, 'utf8').trim()) === process.pid) fs.unlinkSync(lockPath);
+  } catch {}
+}
+
 async function shutdownBrowser() {
+  releaseInstanceLock();
   const proc = browser.process;
   const client = browser.client;
   browser.process = null;
   browser.client = null;
   browser.sessionId = null;
+  browser.targetId = null;
   browser.launchPromise = null;
   // Ask Chrome to close itself over CDP first: that flushes cookies and
   // session state cleanly. SIGKILLing mid-flush is what kept destroying
@@ -1766,5 +1912,7 @@ process.on('SIGTERM', () => {
 process.on('SIGINT', () => {
   void shutdownBrowser().finally(() => process.exit(0));
 });
+
+if (!acquireInstanceLock()) process.exit(1);
 
 log(`ready (browser: ${findBrowserExecutable()}, profile: ${defaultProfileDir()})`);
