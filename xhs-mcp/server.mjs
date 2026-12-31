@@ -11,7 +11,7 @@
 // Tools are read-only: no liking, commenting or posting. Collection is
 // throttled (default 1.5-3.5s random between notes, like the extension).
 
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -880,8 +880,13 @@ function toXiaolanshuV2Payload(note, comments = []) {
 async function saveNotesToXiaolanshu(entries) {
   const baseUrl = String(process.env.XIAOLANSHU_API_BASE_URL || 'http://127.0.0.1:31937').replace(/\/$/, '');
   const token = readLocalApiToken();
+  // Research library rule: posts without comments carry no demand
+  // signal, so they are not stored. Callers still receive them in
+  // collect results; only the ingest is filtered.
+  const keep = entries.filter((entry) => Array.isArray(entry.comments) && entry.comments.length > 0);
+  const skippedNoComments = entries.length - keep.length;
   const results = [];
-  for (const entry of entries) {
+  for (const entry of keep) {
     const note = entry.note || entry;
     const comments = entry.comments || [];
     try {
@@ -905,7 +910,12 @@ async function saveNotesToXiaolanshu(entries) {
       results.push({ noteId: note.noteId || '', ok: false, status: 0, error: error.message });
     }
   }
-  return { tokenFound: Boolean(token), results };
+  return {
+    tokenFound: Boolean(token),
+    saved: results.filter((result) => result.ok).length,
+    skippedNoComments,
+    results,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1325,7 +1335,7 @@ const TOOLS = [
   {
     name: 'xhs_save_notes',
     description:
-      'Save previously collected note objects into the local 小蓝书 knowledge base (POST /api/knowledge/xhs/v2/entries with the per-install token read from the 小蓝书 store dir). Requires the 小蓝书 desktop app running locally.',
+      'Save previously collected note objects into the local 小蓝书 knowledge base (POST /api/knowledge/xhs/v2/entries with the per-install token read from the 小蓝书 store dir). Notes without comments are skipped (counted in skippedNoComments). Requires the 小蓝书 desktop app running locally.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1848,8 +1858,36 @@ function acquireInstanceLock() {
           alive = false;
         }
         if (alive) {
-          log(`another xhs-mcp instance (pid ${ownerPid}) already owns profile ${defaultProfileDir()}; exiting`);
-          return false;
+          // An owner whose parent is gone (ppid 1) is an orphan left by
+          // a killed desktop app: take over gracefully instead of
+          // refusing every future spawn. A live parent means a real
+          // concurrent instance, which stays rejected.
+          let ownerPpid = NaN;
+          try {
+            ownerPpid = Number(execFileSync('ps', ['-o', 'ppid=', '-p', String(ownerPid)], { encoding: 'utf8' }).trim());
+          } catch {}
+          if (ownerPpid === 1) {
+            log(`taking over orphaned xhs-mcp instance ${ownerPid} for profile ${defaultProfileDir()}`);
+            try {
+              process.kill(ownerPid, 'SIGTERM');
+            } catch {}
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2500);
+            let stillAlive = true;
+            try {
+              process.kill(ownerPid, 0);
+            } catch {
+              stillAlive = false;
+            }
+            if (stillAlive) {
+              try {
+                process.kill(ownerPid, 'SIGKILL');
+              } catch {}
+              Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+            }
+          } else {
+            log(`another xhs-mcp instance (pid ${ownerPid}) already owns profile ${defaultProfileDir()}; exiting`);
+            return false;
+          }
         }
       }
       try {

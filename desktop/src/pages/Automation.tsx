@@ -537,22 +537,30 @@ export function Automation({ isActive }: AutomationProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive, corpus]);
 
+  // Research views only count posts that actually carry comments:
+  // catalog comment counts can under-report collected notes, so a
+  // loaded comment sample also qualifies a post.
+  const researchCorpus = useMemo(
+    () => corpus.filter((item) => (item.commentsCount || 0) > 0 || Boolean(semanticByItem[item.itemId])),
+    [corpus, semanticByItem],
+  );
+
   const candidates = useMemo(
-    () => (activeSeed ? expandDirections(corpus, activeSeed, profile.exclude) : []),
-    [corpus, activeSeed, profile.exclude],
+    () => (activeSeed ? expandDirections(researchCorpus, activeSeed, profile.exclude) : []),
+    [researchCorpus, activeSeed, profile.exclude],
   );
 
   const tagStats = useMemo<TagStat[]>(() => {
-    if (corpus.length === 0) return [];
+    if (researchCorpus.length === 0) return [];
     const byTag = new Map<string, KnowledgeCatalogSummary[]>();
-    for (const item of corpus) {
+    for (const item of researchCorpus) {
       for (const tag of new Set((item.tags || []).map((value) => String(value || '').trim()).filter(Boolean))) {
         const list = byTag.get(tag) || [];
         list.push(item);
         byTag.set(tag, list);
       }
     }
-    const maxTagFrequency = Math.max(1, Math.floor(corpus.length * 0.5));
+    const maxTagFrequency = Math.max(1, Math.floor(researchCorpus.length * 0.5));
     const stats: TagStat[] = [];
     for (const [tag, items] of byTag.entries()) {
       // A topic needs multiple posts: a one-post tag just inherits that
@@ -599,7 +607,7 @@ export function Automation({ isActive }: AutomationProps) {
     return stats
       .sort((a, b) => (b.heatScore - a.heatScore) || (b.noteCount - a.noteCount))
       .slice(0, 12);
-  }, [corpus, profile.exclude, semanticByItem]);
+  }, [researchCorpus, profile.exclude, semanticByItem]);
 
   const peerTerms = useMemo(
     () => new Set(profile.peers.map((term) => term.trim().toLowerCase())),
@@ -619,7 +627,7 @@ export function Automation({ isActive }: AutomationProps) {
 
   const topicDetail = useMemo(() => {
     if (!activeSeed) return null;
-    const matched = corpus.filter((item) => itemMatchesSeed(item, activeSeed));
+    const matched = researchCorpus.filter((item) => itemMatchesSeed(item, activeSeed));
     if (matched.length === 0) return null;
     const videoCount = matched.filter((item) => item.hasVideo).length;
     const coTags = new Map<string, number>();
@@ -630,15 +638,15 @@ export function Automation({ isActive }: AutomationProps) {
         }
       }
     }
-    const corpusTagCounts = new Map<string, number>();
-    for (const item of corpus) {
+    const researchCorpusTagCounts = new Map<string, number>();
+    for (const item of researchCorpus) {
       for (const tag of new Set((item.tags || []).map((value) => String(value || '').trim()).filter(Boolean))) {
-        corpusTagCounts.set(tag, (corpusTagCounts.get(tag) || 0) + 1);
+        researchCorpusTagCounts.set(tag, (researchCorpusTagCounts.get(tag) || 0) + 1);
       }
     }
-    const maxTagFrequency = Math.max(1, Math.floor(corpus.length * 0.5));
+    const maxTagFrequency = Math.max(1, Math.floor(researchCorpus.length * 0.5));
     const relatedTopics = [...coTags.entries()]
-      .filter(([tag]) => (corpusTagCounts.get(tag) || 0) <= maxTagFrequency)
+      .filter(([tag]) => (researchCorpusTagCounts.get(tag) || 0) <= maxTagFrequency)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)
       .map(([tag]) => tag);
@@ -684,7 +692,7 @@ export function Automation({ isActive }: AutomationProps) {
       actionSamples: topSamples('行动'),
       dateRange: dates.length > 0 ? `${formatMonth(dates[0])}–${formatMonth(dates[dates.length - 1])}` : '',
     };
-  }, [activeSeed, corpus, profile.exclude, semanticByItem, samplesByItem]);
+  }, [activeSeed, researchCorpus, profile.exclude, semanticByItem, samplesByItem]);
 
   useEffect(() => {
     if (activeSeed) scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -693,9 +701,9 @@ export function Automation({ isActive }: AutomationProps) {
   const watchedStats = useMemo(
     () => watched.map((entry) => ({
       entry,
-      summary: summarizeCandidate(entry.seed, 'seed', corpus.filter((item) => itemMatchesSeed(item, entry.seed))),
+      summary: summarizeCandidate(entry.seed, 'seed', researchCorpus.filter((item) => itemMatchesSeed(item, entry.seed))),
     })),
-    [watched, corpus],
+    [watched, researchCorpus],
   );
 
   const watchedSeeds = useMemo(
@@ -834,8 +842,12 @@ export function Automation({ isActive }: AutomationProps) {
         url: post.url,
         includeComments: true,
       });
+      if (!Array.isArray(detail.comments) || detail.comments.length === 0) {
+        void appAlert('这篇没有评论，已跳过');
+        return;
+      }
       await callXhsTool(server, 'xhs_save_notes', {
-        notes: [{ note: detail.note, comments: Array.isArray(detail.comments) ? detail.comments : [] }],
+        notes: [{ note: detail.note, comments: detail.comments }],
       });
       void loadCorpus();
       void appAlert('已存入资料库');
