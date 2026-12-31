@@ -84,7 +84,7 @@
 }
 
 ::selection {
-  background: #d9f35f;
+  background: #d61b36;  /* selection: brand red */
   color: #050505;
 }
 

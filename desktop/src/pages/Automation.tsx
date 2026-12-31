@@ -230,6 +230,15 @@ async function callXhsTool(
   }
 }
 
+function pushResearchEvent(text: string) {
+  try {
+    const key = 'xiaolanshu.research-events';
+    const prev = JSON.parse(window.localStorage.getItem(key) || '[]');
+    const next = [{ at: Date.now(), text }, ...(Array.isArray(prev) ? prev : [])].slice(0, 20);
+    window.localStorage.setItem(key, JSON.stringify(next));
+  } catch {}
+}
+
 function formatCount(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return '0';
   if (value >= 10000) return `${(value / 10000).toFixed(1).replace(/\.0$/, '')}万`;
@@ -427,7 +436,7 @@ export function Automation({ isActive }: AutomationProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [showCollectSettings, setShowCollectSettings] = useState(false);
   const [showProfilePanel, setShowProfilePanel] = useState(false);
-  const [showAllTags, setShowAllTags] = useState(false);
+  const [bubbleMetric, setBubbleMetric] = useState<'comprehensive' | 'count' | 'likes' | 'collects' | 'comments'>('comprehensive');
   const [exploreTerms, setExploreTerms] = useState<string[] | null>(null);
   const [exploreNotes, setExploreNotes] = useState<ExploreHotNote[]>([]);
   const [savingPostId, setSavingPostId] = useState<string | null>(null);
@@ -668,6 +677,24 @@ export function Automation({ isActive }: AutomationProps) {
       }
       samples.push(...(samplesByItem[item.itemId] || []));
     }
+    const themeCounts = new Map<string, number>();
+    const themeStopwords = new Set(['真的', '这个', '那个', '什么', '怎么', '没有', '就是', '一个', '我们', '他们', '可以', '时候', '现在', '感觉', '觉得', '还是', '已经', '非常', '比较', '有点', '真的很', '太好', '喜欢']);
+    for (const sample of samples) {
+      const runs = sample.text.match(/[\u4e00-\u9fa5]{2,12}/g) || [];
+      for (const run of runs) {
+        for (let size = 2; size <= 4 && size <= run.length; size += 1) {
+          for (let i = 0; i + size <= run.length; i += 1) {
+            const gram = run.slice(i, i + size);
+            if (!themeStopwords.has(gram)) themeCounts.set(gram, (themeCounts.get(gram) || 0) + 1);
+          }
+        }
+      }
+    }
+    const commentThemes = [...themeCounts.entries()]
+      .filter(([, count]) => count >= 3)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([theme]) => theme);
     const topSamples = (category: CommentCategory) =>
       samples.filter((sample) => sample.category === category).sort((x, y) => y.likes - x.likes).slice(0, 2);
     const dates = matched
@@ -688,6 +715,7 @@ export function Automation({ isActive }: AutomationProps) {
       commentsMedian: medianOf(matched.map((item) => item.commentsCount || 0)),
       semantic,
       semanticTotal: COMMENT_CATEGORIES.reduce((sum, category) => sum + semantic[category], 0),
+      commentThemes,
       askSamples: topSamples('追问'),
       actionSamples: topSamples('行动'),
       dateRange: dates.length > 0 ? `${formatMonth(dates[0])}–${formatMonth(dates[dates.length - 1])}` : '',
@@ -774,6 +802,7 @@ export function Automation({ isActive }: AutomationProps) {
         }
       }
       void loadCorpus();
+      pushResearchEvent(`深挖「${seed}」共采 ${totalCollected} 篇`);
       void appAlert(`深挖完成，共采 ${totalCollected} 篇`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -825,6 +854,7 @@ export function Automation({ isActive }: AutomationProps) {
       }
       setExploreTerms(terms);
       setExploreNotes(notes);
+      pushResearchEvent(`一键找扫描 ${exploreSample} 条样本`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       void appAlert(`全网热搜没拿到：${message.slice(0, 160)}`);
@@ -850,6 +880,7 @@ export function Automation({ isActive }: AutomationProps) {
         notes: [{ note: detail.note, comments: detail.comments }],
       });
       void loadCorpus();
+      pushResearchEvent(`存入热帖「${post.title.slice(0, 24)}」`);
       void appAlert('已存入资料库');
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -945,6 +976,7 @@ export function Automation({ isActive }: AutomationProps) {
           ? result.notes.length
           : 0;
       void loadCorpus();
+      pushResearchEvent(collected > 0 ? `采集「${keyword}」${collected} 篇` : `采集「${keyword}」无结果`);
       void appAlert(collected > 0 ? `采到 ${collected} 篇，已存入知识库` : '没有采到笔记');
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -954,7 +986,36 @@ export function Automation({ isActive }: AutomationProps) {
     }
   };
 
-  const visibleTags = showAllTags ? tagStats : tagStats.slice(0, 8);
+  const bubbleLayout = useMemo(() => {
+    const valueOf = (stat: TagStat): number => {
+      if (bubbleMetric === 'count') return stat.noteCount;
+      if (bubbleMetric === 'likes') return stat.likesMedian;
+      if (bubbleMetric === 'collects') return stat.collectsMedian;
+      if (bubbleMetric === 'comments') return stat.commentsMedian;
+      return stat.heatScore;
+    };
+    const sorted = [...tagStats].sort((a, b) => valueOf(b) - valueOf(a));
+    const max = Math.max(1, ...sorted.map((stat) => valueOf(stat)));
+    const width = 640;
+    let x = 0;
+    let y = 0;
+    let rowHeight = 0;
+    const placed = sorted.map((stat, index) => {
+      const ratio = Math.sqrt(Math.max(0, valueOf(stat)) / max);
+      const r = Math.min(84, Math.max(28, 84 * ratio));
+      if (x > 0 && x + 2 * r > width) {
+        x = 0;
+        y += rowHeight + 8;
+        rowHeight = 0;
+      }
+      const cx = x + r;
+      const cy = y + r;
+      x += 2 * r + 8;
+      rowHeight = Math.max(rowHeight, 2 * r);
+      return { stat, r, cx, cy, ratio, rank: index + 1 };
+    });
+    return { placed, height: y + rowHeight };
+  }, [tagStats, bubbleMetric]);
   const activeSortLabel = COLLECT_SORT_OPTIONS.find((option) => option.value === collectSort)?.label || '';
 
   return (
@@ -978,12 +1039,12 @@ export function Automation({ isActive }: AutomationProps) {
           </div>
           <button
             type="button"
-            onClick={handleOneClickFind}
-            disabled={!seedInput.trim() || isLoading || collectingTerm !== null || deepDiveLabel !== null}
+            onClick={() => void handleExploreHot()}
+            disabled={exploringHot || collectingTerm !== null || deepDiveLabel !== null}
             className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-full bg-accent-primary px-6 text-sm font-bold text-[rgb(var(--color-primary-text))] transition-all hover:opacity-90 active:scale-95 disabled:opacity-40"
           >
             <Compass className="h-4 w-4" />
-            {collectingTerm && collectingTerm === seedInput.trim() ? '采集中' : '找这个词'}
+            {exploringHot ? '加载中' : '一键找'}
           </button>
           <button
             type="button"
@@ -1224,6 +1285,19 @@ export function Automation({ isActive }: AutomationProps) {
                         .map((entry) => `${entry.category} ${entry.count}`)
                         .join(' · ')}
                     </p>
+                    {topicDetail.commentThemes.length > 0 ? (
+                      <p className="mt-2 text-sm text-text-secondary">
+                        主题：{' '}
+                        {topicDetail.commentThemes.map((theme, index) => (
+                          <span key={theme}>
+                            {index > 0 ? ' · ' : ''}
+                            <button type="button" onClick={() => handleExpandPillar(theme)} className="font-medium text-text-primary transition-colors hover:text-accent-primary">
+                              {theme}
+                            </button>
+                          </span>
+                        ))}
+                      </p>
+                    ) : null}
                     {topicDetail.askSamples.map((sample, index) => (
                       <p key={`ask-${index}`} className="mt-2 text-sm leading-6 text-text-secondary">
                         追问：“{sample.text}”{sample.author ? <span className="text-xs text-text-tertiary"> — {sample.author}</span> : null}
@@ -1411,67 +1485,60 @@ export function Automation({ isActive }: AutomationProps) {
 
         {tagStats.length > 0 ? (
           <section className="mt-10">
-            <div className="flex items-baseline justify-between gap-4 border-b border-divider pb-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-divider pb-3">
               <h2 className="text-base text-text-primary">热门话题</h2>
-              <button
-                type="button"
-                onClick={() => void handleExploreHot()}
-                disabled={exploringHot}
-                className="text-xs font-bold text-accent-primary transition-opacity hover:underline disabled:opacity-50"
-              >
-                {exploringHot ? '加载中' : '一键找'}
-              </button>
+              <div className="flex items-center gap-1">
+                {([
+                  ['comprehensive', '综合'],
+                  ['count', '篇数'],
+                  ['likes', '点赞'],
+                  ['collects', '收藏'],
+                  ['comments', '评论'],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setBubbleMetric(value)}
+                    className={
+                      value === bubbleMetric
+                        ? 'rounded-full bg-accent-primary px-2.5 py-1 text-[11px] font-bold text-[rgb(var(--color-primary-text))]'
+                        : 'rounded-full px-2.5 py-1 text-[11px] font-bold text-text-tertiary transition-colors hover:text-text-primary'
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="divide-y divide-border">
-              {visibleTags.map((stat, index) => {
-                const demand = stat.semantic['追问'] + stat.semantic['行动'];
-                const dateRange = stat.dateFrom && stat.dateTo
-                  ? `${formatMonth(stat.dateFrom)}–${formatMonth(stat.dateTo)} · ${stat.dateSource === 'publish' ? '发帖' : '入库'}`
-                  : '';
-                return (
-                  <div key={stat.tag} className="flex items-start gap-3 py-3">
-                    <span className="serif-label w-6 shrink-0 pt-0.5 text-sm text-text-tertiary">{index + 1}</span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate">
-                        <button
-                          type="button"
-                          onClick={() => handleExpandPillar(stat.tag)}
-                          className="display-serif-title text-base text-text-primary transition-colors hover:text-accent-primary"
-                        >
-                          {stat.tag}
-                        </button>
-                        <span className={`ml-2 text-xs font-bold ${stat.heatLevel === '一般' ? 'text-text-tertiary' : 'text-accent-primary'}`}>
-                          {stat.heatLevel}
-                        </span>
-                      </p>
-                      <p className="mt-0.5 text-xs text-text-tertiary">
-                        {dateRange ? `${dateRange} · ` : ''}赞 {formatCount(stat.likesMedian)} · 藏 {formatCount(stat.collectsMedian)} · 评论 {formatCount(stat.commentsMedian)}
-                        {stat.semanticTotal > 0 ? ` · 评论区 ${stat.semanticTotal} 条` : ''}
-                        {demand > 0 ? ` · 追问 ${stat.semantic['追问']} · 行动 ${stat.semantic['行动']}` : ''}
-                      </p>
-                      <div className="mt-1.5 h-[3px] w-44 max-w-full rounded-full bg-surface-secondary">
-                        <div
-                          className="h-full rounded-full bg-accent-primary"
-                          style={{ width: `${Math.max(4, Math.round(stat.heatRatio * 100))}%` }}
-                        />
-                      </div>
-                    </div>
-                    <span className="shrink-0 text-xs text-text-secondary">{stat.noteCount} 篇</span>
-                  </div>
-                );
-              })}
+            <div className="relative mx-auto mt-6 w-full max-w-[640px]" style={{ height: bubbleLayout.height }}>
+              {bubbleLayout.placed.map(({ stat, r, cx, cy, ratio, rank }) => (
+                <button
+                  key={stat.tag}
+                  type="button"
+                  title={stat.tag}
+                  aria-label={`${stat.tag} ${stat.noteCount} 篇`}
+                  onClick={() => handleExpandPillar(stat.tag)}
+                  style={{
+                    left: cx - r,
+                    top: cy - r,
+                    width: 2 * r,
+                    height: 2 * r,
+                    background: rank === 1 ? '#d61b36' : `rgba(214,27,54,${(0.1 + 0.5 * ratio).toFixed(2)})`,
+                    border: '1px solid rgba(214,27,54,0.35)',
+                    color: rank === 1 || ratio > 0.55 ? '#ffffff' : '#8f0f24',
+                  }}
+                  className="absolute flex flex-col items-center justify-center rounded-full p-2 text-center transition-transform hover:scale-105"
+                >
+                  <span className={`display-serif-title max-w-full break-all leading-tight ${r >= 56 ? 'text-base' : r >= 38 ? 'text-sm' : 'text-xs'}`}>
+                    {stat.tag}
+                  </span>
+                  {r >= 30 ? <span className="mt-0.5 text-[10px] opacity-80">{stat.noteCount} 篇</span> : null}
+                </button>
+              ))}
             </div>
-            {tagStats.length > 8 ? (
-              <button
-                type="button"
-                onClick={() => setShowAllTags((prev) => !prev)}
-                className="mt-3 text-xs font-bold text-text-tertiary transition-colors hover:text-text-primary"
-              >
-                {showAllTags ? '收起' : `全部 ${tagStats.length} 个`}
-              </button>
-            ) : null}
           </section>
         ) : null}
+
 
 
         <section className="mt-10">

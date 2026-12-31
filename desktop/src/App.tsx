@@ -1,9 +1,8 @@
 import { useState, useEffect, useCallback, lazy, Suspense, type ReactNode } from 'react';
-import { FileText, Loader2, MessageSquareWarning } from 'lucide-react';
+import { FileText, Loader2 } from 'lucide-react';
 import { AppDialogsHost } from './components/AppDialogsHost';
 import { Layout } from './components/Layout';
 import { AppOnboarding, getAppAcquisitionSource, getAppOnboardingStatus, markAppOnboardingSeenOnDevice } from './components/AppOnboarding';
-import { FeedbackReportDialog } from './components/FeedbackReportDialog';
 import { useLlmReadinessLifecycle } from './hooks/useLlmReadinessLifecycle';
 import { useLlmReadinessState } from './hooks/useLlmReadinessState';
 import { useOfficialAuthLifecycle } from './hooks/useOfficialAuthLifecycle';
@@ -14,7 +13,6 @@ import { OfficialLoginGate } from './features/app-shell/OfficialLoginGate';
 import { AppSubjectsModal } from './features/app-shell/AppSubjectsModal';
 import { StartupMigrationGate } from './features/app-shell/StartupMigrationGate';
 import { useExecutionPersistence } from './features/app-shell/useExecutionPersistence';
-import { useFeedbackReportDialog } from './features/app-shell/useFeedbackReportDialog';
 import { useGenerationShellNavigation } from './features/app-shell/useGenerationShellNavigation';
 import { useGlobalIntentRouter } from './features/app-shell/useGlobalIntentRouter';
 import { useOfficialAuthNotice } from './features/app-shell/useOfficialAuthNotice';
@@ -79,14 +77,6 @@ function AuthenticatedApp({ onOpenAppOnboarding }: { onOpenAppOnboarding: () => 
     openSubjectsModal,
     closeSubjectsModal,
   } = useSubjectsModal();
-
-  const {
-    feedbackReportOpen,
-    feedbackReportContext,
-    openFeedbackReport,
-    closeFeedbackReport,
-    notifyFeedbackReportSubmitted,
-  } = useFeedbackReportDialog(currentView);
 
   const {
     settingsNavigationTarget,
@@ -198,15 +188,6 @@ function AuthenticatedApp({ onOpenAppOnboarding }: { onOpenAppOnboarding: () => 
         renderTitleBarActions={({ currentView }) => (
           <>
             {currentView === 'redclaw' && !isManuscriptEditorActive ? redClawTitleBarActions : null}
-            <button
-              type="button"
-              onClick={() => openFeedbackReport({ sourcePage: currentView })}
-              className="app-titlebar-button"
-              title="反馈问题"
-              aria-label="反馈问题"
-            >
-              <MessageSquareWarning className="w-[13px] h-[13px]" strokeWidth={1.75} />
-            </button>
           </>
         )}
       >
@@ -378,12 +359,6 @@ function AuthenticatedApp({ onOpenAppOnboarding }: { onOpenAppOnboarding: () => 
           </Suspense>
         </AppSubjectsModal>
       )}
-      <FeedbackReportDialog
-        open={feedbackReportOpen}
-        context={feedbackReportContext}
-        onClose={closeFeedbackReport}
-        onSubmitted={notifyFeedbackReportSubmitted}
-      />
       <StartupMigrationGate />
       <NotificationsHost currentView={currentView} />
       <AppDialogsHost />
