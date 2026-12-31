@@ -891,8 +891,15 @@ export function Automation({ isActive }: AutomationProps) {
       // Scanning alone does not change the library (and therefore not
       // the bubble chart, which is computed from stored posts): fetch
       // details for the hottest posts from this scan and store those
-      // that carry comments.
-      let savedCount = 0;
+      // that carry comments. The funnel is reported explicitly so the
+      // scanned count is never mistaken for the stored count.
+      const existingIds = new Set(
+        corpus.map((item) => String(item.itemId || '').replace(/^knowledge-/, '')),
+      );
+      let savedNew = 0;
+      let updatedExisting = 0;
+      let skippedNoComments = 0;
+      let failedCount = 0;
       const savedIds: string[] = [];
       for (let index = 0; index < notes.length; index += 1) {
         const post = notes[index];
@@ -902,13 +909,21 @@ export function Automation({ isActive }: AutomationProps) {
             url: post.url,
             includeComments: true,
           });
-          if (!Array.isArray(detail.comments) || detail.comments.length === 0) continue;
+          if (!Array.isArray(detail.comments) || detail.comments.length === 0) {
+            skippedNoComments += 1;
+            continue;
+          }
           await callXhsTool(server, 'xhs_save_notes', {
             notes: [{ note: detail.note, comments: detail.comments }],
           });
-          savedCount += 1;
+          if (existingIds.has(post.noteId)) {
+            updatedExisting += 1;
+          } else {
+            savedNew += 1;
+          }
           savedIds.push(post.noteId);
         } catch {
+          failedCount += 1;
           // one hot post failing should not abort the batch
         }
       }
@@ -917,8 +932,11 @@ export function Automation({ isActive }: AutomationProps) {
         setStoredPostIds((prev) => [...new Set([...prev, ...savedIds])]);
         void loadCorpus();
       }
+      const savedCount = savedNew + updatedExisting;
       pushResearchEvent(`一键找存入 ${savedCount} 篇热帖`);
-      void appAlert(`扫完 ${exploreSample} 条样本，存入 ${savedCount} 篇最热帖子`);
+      void appAlert(
+        `扫到 ${rawNotes.length} 条摘要，只自动存最热的 ${notes.length} 篇：新存 ${savedNew} 篇，更新已有 ${updatedExisting} 篇，无评论跳过 ${skippedNoComments} 篇，失败 ${failedCount} 篇`,
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       void appAlert(`全网热搜没拿到：${message.slice(0, 160)}`);
@@ -1231,7 +1249,7 @@ export function Automation({ isActive }: AutomationProps) {
                 </button>
               ))}
               <span className="basis-full pl-16 text-[11px] leading-4 text-text-tertiary">
-                一键找时扫过的帖子数（只看标题和点赞，不存，用来先了解网上有什么）
+                一键找扫过的帖子摘要数；扫完后会自动存其中最热的 20 篇（有评论才存）
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
