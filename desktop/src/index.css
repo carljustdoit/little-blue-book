@@ -99,7 +99,14 @@ h1, h2, h3 {
 }
 
 /* Knowledge card titles use the display serif (editorial, not app-bold). */
-.knowledge-card-title {
+.knowledge-card-title,
+.display-serif-title {
+  font-family: 'Cinzel', 'YuanFandol', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.serif-label {
   font-family: 'Cinzel', 'YuanFandol', 'Noto Serif SC', 'Songti SC', Georgia, serif;
   font-weight: 600;
   letter-spacing: -0.01em;

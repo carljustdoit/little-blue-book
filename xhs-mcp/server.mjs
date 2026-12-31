@@ -1100,7 +1100,7 @@ const TOOLS = [
       properties: {
         keyword: { type: 'string', description: 'Search keyword' },
         limit: { type: 'number', description: 'Max notes to return (1-50, default 20)' },
-        sort: { type: 'string', description: 'Backend sort: general | popular | latest (default general)', enum: ['general', 'popular', 'latest'] },
+        sort: { type: 'string', description: 'Sort: general | popular | latest | likes | collects (default general). likes/collects rank locally by captured counts.', enum: ['general', 'popular', 'latest', 'likes', 'collects'] },
         noteType: { type: 'string', description: 'Backend filter: all | video | image (default all)', enum: ['all', 'video', 'image'] },
       },
       required: ['keyword'],
@@ -1143,7 +1143,7 @@ const TOOLS = [
       properties: {
         keyword: { type: 'string', description: 'Search keyword' },
         limit: { type: 'number', description: 'Max notes (1-50, default 10)' },
-        sort: { type: 'string', description: 'Backend sort: general | popular | latest (default general)', enum: ['general', 'popular', 'latest'] },
+        sort: { type: 'string', description: 'Sort: general | popular | latest | likes | collects (default general). likes/collects rank locally by captured counts.', enum: ['general', 'popular', 'latest', 'likes', 'collects'] },
         noteType: { type: 'string', description: 'Backend filter: all | video | image (default all)', enum: ['all', 'video', 'image'] },
         includeComments: { type: 'boolean', description: 'Fetch comments per note (default false)' },
         saveToXiaolanshu: { type: 'boolean', description: 'Also ingest into 小蓝书 knowledge API if running (default false)' },
@@ -1223,6 +1223,33 @@ async function ensureLoggedInForSearch() {
   return false;
 }
 
+function normalizeSearchSort(value) {
+  return ['general', 'popular', 'latest', 'likes', 'collects'].includes(value) ? value : 'general';
+}
+
+function cliSearchSort(sort) {
+  return ['general', 'popular', 'latest'].includes(sort) ? sort : 'popular';
+}
+
+// Browser-mode ranking (and backend likes/collects): captured cards carry
+// interact counts, so rank locally. `popular` keeps the API intent
+// (likes, then collects); `likes`/`collects` rank strictly by that count.
+function applyLocalSort(notes, sort) {
+  if (sort === 'popular' || sort === 'likes') {
+    return [...notes].sort((a, b) =>
+      ((b.likes || 0) - (a.likes || 0))
+      || ((b.collects || 0) - (a.collects || 0))
+      || ((b.comments || 0) - (a.comments || 0)));
+  }
+  if (sort === 'collects') {
+    return [...notes].sort((a, b) =>
+      ((b.collects || 0) - (a.collects || 0))
+      || ((b.likes || 0) - (a.likes || 0))
+      || ((b.comments || 0) - (a.comments || 0)));
+  }
+  return notes;
+}
+
 async function browserSearchLinks(keyword, limit, sort = 'general') {
   let notes = [];
   let pageTitle = '';
@@ -1244,14 +1271,9 @@ async function browserSearchLinks(keyword, limit, sort = 'general') {
     pageTitle = payload?.title || '';
     if (notes.length > 0) break;
   }
-  // "popular" in browser mode: the page's own sort UI is not reliably
-  // scriptable across regions, but captured cards carry interact counts,
-  // so rank locally by likes (then collects) — same intent as the API's
-  // popularity_descending, verified against live capture shapes.
-  if (sort === 'popular') {
-    notes = [...notes].sort((a, b) =>
-      (b.likes - a.likes) || (b.collects - a.collects) || (b.comments - a.comments));
-  }
+  // The page's own sort UI is not reliably scriptable across regions, so
+  // popular/likes/collects rank locally over captured interact counts.
+  notes = applyLocalSort(notes, sort);
   const sliced = notes.slice(0, limit);
   return {
     links: sliced.map((n) => ({ url: n.url, title: n.title })),
@@ -1315,12 +1337,13 @@ async function callTool(name, args = {}) {
       if (!keyword) throw new Error('keyword is required');
       const limit = clampLimit(args.limit, 20);
       if (useBackendApi()) {
-        const notes = await backendSearch({
+        const searchSort = normalizeSearchSort(args.sort);
+        const notes = applyLocalSort(await backendSearch({
           keyword,
           limit,
-          sort: ['general', 'popular', 'latest'].includes(args.sort) ? args.sort : 'general',
+          sort: cliSearchSort(searchSort),
           noteType: ['all', 'video', 'image'].includes(args.noteType) ? args.noteType : 'all',
-        });
+        }), searchSort);
         return {
           keyword,
           count: notes.length,
@@ -1332,7 +1355,7 @@ async function callTool(name, args = {}) {
       const { links, notes, pageTitle } = await browserSearchLinks(
         keyword,
         limit,
-        ['general', 'popular', 'latest'].includes(args.sort) ? args.sort : 'general',
+        normalizeSearchSort(args.sort),
       );
       return { keyword, count: links.length, source: 'browser', links, notes, searchPageTitle: pageTitle };
     }
@@ -1375,12 +1398,13 @@ async function callTool(name, args = {}) {
       if (!keyword) throw new Error('keyword is required');
       const limit = clampLimit(args.limit, 10);
       if (useBackendApi()) {
-        const summaries = await backendSearch({
+        const searchSort = normalizeSearchSort(args.sort);
+        const summaries = applyLocalSort(await backendSearch({
           keyword,
           limit,
-          sort: ['general', 'popular', 'latest'].includes(args.sort) ? args.sort : 'general',
+          sort: cliSearchSort(searchSort),
           noteType: ['all', 'video', 'image'].includes(args.noteType) ? args.noteType : 'all',
-        });
+        }), searchSort);
         if (summaries.length === 0) {
           return { keyword, collected: 0, notes: [], errors: [{ url: '', error: 'Backend search returned no notes.' }] };
         }
@@ -1393,7 +1417,7 @@ async function callTool(name, args = {}) {
       const { links, pageTitle: searchTitle } = await browserSearchLinks(
         keyword,
         limit,
-        ['general', 'popular', 'latest'].includes(args.sort) ? args.sort : 'general',
+        normalizeSearchSort(args.sort),
       );
       const payload = { title: searchTitle };
       if (links.length === 0) {

@@ -66,6 +66,33 @@ function sanitizeTerms(value: unknown): string[] {
   return out;
 }
 
+type CollectSort = 'general' | 'popular' | 'likes' | 'collects';
+
+const COLLECT_SORT_OPTIONS: Array<{ value: CollectSort; label: string }> = [
+  { value: 'general', label: '综合' },
+  { value: 'popular', label: '最热' },
+  { value: 'likes', label: '点赞' },
+  { value: 'collects', label: '收藏' },
+];
+
+const COLLECT_LIMIT_OPTIONS = [10, 20, 30, 50];
+
+const COLLECT_PREFS_KEY = 'xiaolanshu.direction-radar.collect-prefs';
+
+function loadCollectPrefs(): { limit: number; sort: CollectSort } {
+  try {
+    const raw = window.localStorage.getItem(COLLECT_PREFS_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    const limit = COLLECT_LIMIT_OPTIONS.includes(parsed?.limit) ? parsed.limit : 20;
+    const sort = COLLECT_SORT_OPTIONS.some((option) => option.value === parsed?.sort)
+      ? (parsed.sort as CollectSort)
+      : 'general';
+    return { limit, sort };
+  } catch {
+    return { limit: 20, sort: 'general' };
+  }
+}
+
 function loadProfile(): ResearchProfile {
   const empty: ResearchProfile = { pillars: [], peers: [], exclude: [] };
   try {
@@ -312,6 +339,20 @@ export function Automation({ isActive }: AutomationProps) {
   });
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const [collectingTerm, setCollectingTerm] = useState<string | null>(null);
+  const initialCollectPrefs = useMemo(loadCollectPrefs, []);
+  const [collectLimit, setCollectLimit] = useState(initialCollectPrefs.limit);
+  const [collectSort, setCollectSort] = useState<CollectSort>(initialCollectPrefs.sort);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        COLLECT_PREFS_KEY,
+        JSON.stringify({ limit: collectLimit, sort: collectSort }),
+      );
+    } catch {
+      // storage unavailable; prefs live in memory only
+    }
+  }, [collectLimit, collectSort]);
 
   const loadCorpus = useCallback(async () => {
     setIsLoading(true);
@@ -447,7 +488,8 @@ export function Automation({ isActive }: AutomationProps) {
       const server = await resolveXhsServer();
       const result = await callXhsTool(server, 'xhs_collect_keyword', {
         keyword,
-        limit: 10,
+        limit: collectLimit,
+        sort: collectSort,
         includeComments: true,
         saveToXiaolanshu: true,
       });
@@ -510,6 +552,43 @@ export function Automation({ isActive }: AutomationProps) {
           ) : null}
         </div>
 
+        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div className="flex items-center gap-1.5">
+            <span className="serif-label w-10 shrink-0 text-sm text-text-primary">篇数</span>
+            {COLLECT_LIMIT_OPTIONS.map((limit) => (
+              <button
+                key={limit}
+                type="button"
+                onClick={() => setCollectLimit(limit)}
+                className={
+                  limit === collectLimit
+                    ? 'rounded-full bg-accent-primary px-3 py-1 text-xs font-bold text-[rgb(var(--color-primary-text))]'
+                    : 'rounded-full border border-border px-3 py-1 text-xs font-bold text-text-secondary transition-colors hover:text-text-primary'
+                }
+              >
+                {limit}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="serif-label w-10 shrink-0 text-sm text-text-primary">排序</span>
+            {COLLECT_SORT_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setCollectSort(option.value)}
+                className={
+                  option.value === collectSort
+                    ? 'rounded-full bg-accent-primary px-3 py-1 text-xs font-bold text-[rgb(var(--color-primary-text))]'
+                    : 'rounded-full border border-border px-3 py-1 text-xs font-bold text-text-secondary transition-colors hover:text-text-primary'
+                }
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <section className="mt-6 border-y border-divider py-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base text-text-primary">档案</h2>
@@ -522,7 +601,7 @@ export function Automation({ isActive }: AutomationProps) {
               ['exclude', '不做', '不做'],
             ] as const).map(([group, label, placeholder]) => (
               <div key={group} className="flex flex-wrap items-center gap-1.5">
-                <span className="w-10 shrink-0 text-xs font-bold text-text-secondary">{label}</span>
+                <span className="serif-label w-10 shrink-0 text-sm text-text-primary">{label}</span>
                 {profile[group].map((term) => (
                   <span
                     key={term}
@@ -606,7 +685,7 @@ export function Automation({ isActive }: AutomationProps) {
                               <span className="ml-2 font-bold text-accent-primary">方向内</span>
                             ) : null}
                           </p>
-                          <h3 className="mt-1 truncate text-base text-text-primary">{candidate.term}</h3>
+                          <h3 className="display-serif-title mt-1 truncate text-base text-text-primary">{candidate.term}</h3>
                         </div>
                         <button
                           type="button"
