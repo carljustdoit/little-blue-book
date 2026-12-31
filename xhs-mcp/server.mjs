@@ -779,7 +779,11 @@ async function saveNotesToXiaolanshu(entries) {
 //    user-posts, status. No like/favorite/comment/post/delete surfaces.
 // ---------------------------------------------------------------------------
 
-const BACKEND_MODE = String(process.env.XIAOLANSHU_XHS_MCP_BACKEND || 'auto').toLowerCase();
+// Backend (xiaohongshu-cli) mode is OFF by default: in rednote-region
+// networks its QR session is rejected by the CN API host, so the working
+// path is browser mode. Re-enable explicitly with
+// XIAOLANSHU_XHS_MCP_BACKEND=api (or auto) where the region allows it.
+const BACKEND_MODE = String(process.env.XIAOLANSHU_XHS_MCP_BACKEND || 'browser').toLowerCase();
 
 function findXhsCli() {
   if (process.env.XIAOLANSHU_XHS_MCP_CLI) return process.env.XIAOLANSHU_XHS_MCP_CLI;
@@ -1335,7 +1339,7 @@ async function callTool(name, args = {}) {
     }
     case 'xhs_hot': {
       if (!useBackendApi()) {
-        throw new Error('xhs_hot requires the backend API (xiaohongshu-cli). Install it with `uv tool install xiaohongshu-cli`, log in via `xhs login --qrcode`, or set XIAOLANSHU_XHS_MCP_BACKEND=browser for page-based tools only.');
+        throw new Error('xhs_hot requires backend mode, which is disabled by default (its QR session is rejected by the CN API host in rednote regions). Browser-mode search/collect remain available; re-enable with XIAOLANSHU_XHS_MCP_BACKEND=api where the region allows it.');
       }
       const category = String(args.category || 'food');
       const limit = clampLimit(args.limit, 20);
