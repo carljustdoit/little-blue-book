@@ -22,6 +22,7 @@ interface AutomationProps {
 interface DirectionCandidate {
   term: string;
   kind: 'seed' | 'tag' | 'author';
+  authorUrl?: string;
   noteCount: number;
   avgLikes: number;
   avgCollects: number;
@@ -250,6 +251,7 @@ function summarizeCandidate(
   return {
     term,
     kind,
+    authorUrl: items.find((item) => item.authorUrl)?.authorUrl,
     noteCount,
     avgLikes,
     avgCollects,
@@ -625,19 +627,28 @@ export function Automation({ isActive }: AutomationProps) {
     setActiveSeed(term);
   };
 
-  const handleCollect = async (term: string) => {
+  const handleCollect = async (term: string, bloggerUrl?: string) => {
     const keyword = term.trim();
     if (!keyword || collectingTerm) return;
     setCollectingTerm(keyword);
     try {
       const server = await resolveXhsServer();
-      const result = await callXhsTool(server, 'xhs_collect_keyword', {
-        keyword,
-        limit: collectLimit,
-        sort: collectSort,
-        includeComments: true,
-        saveToXiaolanshu: true,
-      });
+      // Blogger cards collect the profile feed itself; everything else
+      // is a keyword search. Sort prefs apply to keyword search only.
+      const result = bloggerUrl
+        ? await callXhsTool(server, 'xhs_collect_blogger', {
+            profileUrl: bloggerUrl,
+            limit: collectLimit,
+            includeComments: true,
+            saveToXiaolanshu: true,
+          })
+        : await callXhsTool(server, 'xhs_collect_keyword', {
+            keyword,
+            limit: collectLimit,
+            sort: collectSort,
+            includeComments: true,
+            saveToXiaolanshu: true,
+          });
       const collected = typeof result.collected === 'number'
         ? result.collected
         : Array.isArray(result.notes)
@@ -904,7 +915,7 @@ export function Automation({ isActive }: AutomationProps) {
                       <div className="mt-3 flex items-center gap-3">
                         <button
                           type="button"
-                          onClick={() => void handleCollect(candidate.term)}
+                          onClick={() => void handleCollect(candidate.term, candidate.kind === 'author' ? candidate.authorUrl : undefined)}
                           disabled={collectingTerm !== null}
                           className="inline-flex items-center gap-1 text-[11px] font-bold text-accent-primary hover:underline disabled:opacity-50"
                         >

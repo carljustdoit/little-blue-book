@@ -219,7 +219,7 @@ const EXTRACT_LINKS_SOURCE = `
   const capturedNotes = [];
   function pushCaptured(item) {
     const card = item && item.note_card && typeof item.note_card === 'object' ? item.note_card : item;
-    const noteId = String((item && item.id) || (card && card.note_id) || '').trim();
+    const noteId = String((item && item.id) || (item && item.note_id) || (card && card.note_id) || '').trim();
     if (!noteId || seen.has(noteId)) return;
     const token = String((item && item.xsec_token) || (card && card.xsec_token) || '').trim();
     seen.add(noteId);
@@ -241,7 +241,12 @@ const EXTRACT_LINKS_SOURCE = `
     const urlText = String(record.url || '');
     if (!/search\\/notes|web\\/v1\\/feed|user_posted/.test(urlText)) continue;
     const data = record.result && record.result.data;
-    const items = data && Array.isArray(data.items) ? data.items : [];
+    // search/feed use data.items; user_posted (profile) uses data.notes
+    // with note_id beside note_card rather than inside it.
+    const items = [
+      ...(data && Array.isArray(data.items) ? data.items : []),
+      ...(data && Array.isArray(data.notes) ? data.notes : []),
+    ];
     items.forEach(pushCaptured);
   }
   // Anchor fallback for the classic DOM layout.
@@ -1463,10 +1468,22 @@ async function callTool(name, args = {}) {
           saveToXiaolanshu: args.saveToXiaolanshu === true,
         });
       }
-      await browser.navigate(profileUrl, 2000);
-      await browser.scrollPage(Math.ceil(limit / 8));
-      const payload = await browser.evaluate(EXTRACT_LINKS_SOURCE);
-      const links = (payload?.links || []).slice(0, limit);
+      // Profile pages load slower than search and render on only one of
+      // the two domains per region; wait longer, scroll like search, and
+      // retry on the alternate host before giving up.
+      let links = [];
+      const parsedProfile = new URL(profileUrl);
+      const alternateHost = parsedProfile.hostname.includes('rednote') ? 'www.xiaohongshu.com' : 'www.rednote.com';
+      for (const host of [parsedProfile.hostname, alternateHost]) {
+        const candidate = new URL(parsedProfile.href);
+        candidate.hostname = host;
+        await browser.navigate(candidate.toString(), 5000);
+        await browser.scrollPage(Math.max(3, Math.ceil(limit / 8)));
+        await sleep(800);
+        const payload = await browser.evaluate(EXTRACT_LINKS_SOURCE);
+        links = (payload?.links || []).slice(0, limit);
+        if (links.length > 0) break;
+      }
       if (links.length === 0) {
         return { collected: 0, notes: [], errors: [{ url: profileUrl, error: 'No visible note links on profile page (login wall or layout change).' }] };
       }
