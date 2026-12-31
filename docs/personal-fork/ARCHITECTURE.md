@@ -232,6 +232,10 @@ video-director、wander-synthesis、writing-style、wwud，加上我们自加的
 一键追踪（localStorage）→ 卡片"采集"按钮复制一段可粘贴指令，交给 Agent 用
 `xhs_collect_keyword` 补样本。调度引擎（scheduler/runner）未动，日后做定时巡检时复用。
 
+页面顶部有「档案」区（借 Creator Studio 的 Channel Profile）：方向（最多 5）、对标（最多 10）、不做——
+不做优先于一切：命中的候选直接过滤，并从追踪/方向/对标里摘掉；命中方向的候选标「方向内」。
+档案存 localStorage（`xiaolanshu.direction-radar.profile`）。状态行只报本地真实量（样本篇数、上次更新时间）。
+
 ## 8. 操作红线（MCP 与浏览器）
 
 - MCP 配置目录只能用**稳定版 Google Chrome** 打开，绝不能用 Chrome for Testing

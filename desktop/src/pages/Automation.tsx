@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Compass, Copy, Layers, Plus, Search, Trash2, TrendingUp } from 'lucide-react';
+import { Check, Compass, Copy, Layers, Plus, Search, Trash2, TrendingUp, X } from 'lucide-react';
 import { appAlert } from '../utils/appDialogs';
 import type { KnowledgeCatalogSummary } from '../features/knowledge/knowledgeModel';
 
@@ -9,6 +9,9 @@ import type { KnowledgeCatalogSummary } from '../features/knowledge/knowledgeMod
 // ranked by sample size and collect ratio), then track the ones worth
 // watching. Collection itself stays with the XHS MCP tools; the button on
 // each card copies a ready-to-paste collection instruction for the agent.
+// A small research profile (pillars / peers / exclude, modeled on creator-
+// studio's channel profile) scopes relevance: exclude always wins over
+// tracked directions and candidates, pillars mark in-scope candidates.
 
 interface AutomationProps {
   isActive?: boolean;
@@ -31,6 +34,69 @@ interface WatchedDirection {
 }
 
 const WATCH_STORAGE_KEY = 'xiaolanshu.direction-radar.watch';
+const PROFILE_STORAGE_KEY = 'xiaolanshu.direction-radar.profile';
+
+type ProfileGroup = 'pillars' | 'peers' | 'exclude';
+
+interface ResearchProfile {
+  pillars: string[];
+  peers: string[];
+  exclude: string[];
+}
+
+const PROFILE_CAPS: Record<ProfileGroup, number | undefined> = {
+  pillars: 5,
+  peers: 10,
+  exclude: undefined,
+};
+
+function sanitizeTerms(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of value) {
+    const term = String(entry || '').trim();
+    const key = term.toLowerCase();
+    if (term && !seen.has(key)) {
+      seen.add(key);
+      out.push(term);
+    }
+  }
+  return out;
+}
+
+function loadProfile(): ResearchProfile {
+  const empty: ResearchProfile = { pillars: [], peers: [], exclude: [] };
+  try {
+    const raw = window.localStorage.getItem(PROFILE_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (!parsed || typeof parsed !== 'object') return empty;
+    return {
+      pillars: sanitizeTerms(parsed.pillars).slice(0, PROFILE_CAPS.pillars),
+      peers: sanitizeTerms(parsed.peers).slice(0, PROFILE_CAPS.peers),
+      exclude: sanitizeTerms(parsed.exclude),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function saveProfile(profile: ResearchProfile) {
+  try {
+    window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+  } catch {
+    // storage unavailable; profile lives in memory only
+  }
+}
+
+function termMatchesAny(term: string, list: string[]): boolean {
+  const needle = String(term || '').trim().toLowerCase();
+  if (!needle) return false;
+  return list.some((entry) => {
+    const value = String(entry || '').trim().toLowerCase();
+    return Boolean(value) && (needle.includes(value) || value.includes(needle));
+  });
+}
 
 function loadWatched(): WatchedDirection[] {
   try {
@@ -95,6 +161,7 @@ function summarizeCandidate(
 function expandDirections(
   items: KnowledgeCatalogSummary[],
   seed: string,
+  exclude: string[] = [],
 ): DirectionCandidate[] {
   const matched = items.filter((item) => itemMatchesSeed(item, seed));
   if (matched.length === 0) return [];
@@ -147,10 +214,14 @@ function expandDirections(
     if (subset.length > 0) candidates.push(summarizeCandidate(author, 'author', subset));
   }
 
-  return candidates.sort((a, b) =>
-    (b.noteCount - a.noteCount)
-    || (b.collectRatio - a.collectRatio)
-    || (b.avgLikes - a.avgLikes));
+  // Exclude wins: anything the profile marks 不做 never surfaces, even
+  // when it co-occurs with the active seed.
+  return candidates
+    .filter((candidate) => !termMatchesAny(candidate.term, exclude))
+    .sort((a, b) =>
+      (b.noteCount - a.noteCount)
+      || (b.collectRatio - a.collectRatio)
+      || (b.avgLikes - a.avgLikes));
 }
 
 export function Automation({ isActive }: AutomationProps) {
@@ -160,6 +231,13 @@ export function Automation({ isActive }: AutomationProps) {
   const [seedInput, setSeedInput] = useState('');
   const [activeSeed, setActiveSeed] = useState('');
   const [watched, setWatched] = useState<WatchedDirection[]>(() => loadWatched());
+  const [profile, setProfile] = useState<ResearchProfile>(() => loadProfile());
+  const [profileDrafts, setProfileDrafts] = useState<Record<ProfileGroup, string>>({
+    pillars: '',
+    peers: '',
+    exclude: '',
+  });
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
 
   const loadCorpus = useCallback(async () => {
     setIsLoading(true);
@@ -172,9 +250,11 @@ export function Automation({ isActive }: AutomationProps) {
       });
       setCorpus(Array.isArray(response?.items) ? response.items : []);
       setCorpusTotal(typeof response?.total === 'number' ? response.total : 0);
+      setLoadedAt(new Date());
     } catch {
       setCorpus([]);
       setCorpusTotal(0);
+      setLoadedAt(null);
     } finally {
       setIsLoading(false);
     }
@@ -185,8 +265,13 @@ export function Automation({ isActive }: AutomationProps) {
   }, [isActive, loadCorpus]);
 
   const candidates = useMemo(
-    () => (activeSeed ? expandDirections(corpus, activeSeed) : []),
-    [corpus, activeSeed],
+    () => (activeSeed ? expandDirections(corpus, activeSeed, profile.exclude) : []),
+    [corpus, activeSeed, profile.exclude],
+  );
+
+  const peerTerms = useMemo(
+    () => new Set(profile.peers.map((term) => term.trim().toLowerCase())),
+    [profile.peers],
   );
 
   const watchedStats = useMemo(
@@ -220,6 +305,64 @@ export function Automation({ isActive }: AutomationProps) {
     const next = watched.filter((entry) => entry.seed !== seed);
     setWatched(next);
     saveWatched(next);
+  };
+
+  const updateProfile = (next: ResearchProfile) => {
+    setProfile(next);
+    saveProfile(next);
+  };
+
+  const applyExclude = (raw: string): string[] => {
+    const nextWatched = watched.filter((entry) => !termMatchesAny(entry.seed, [raw]));
+    if (nextWatched.length !== watched.length) {
+      setWatched(nextWatched);
+      saveWatched(nextWatched);
+    }
+    updateProfile({
+      pillars: profile.pillars.filter((term) => !termMatchesAny(term, [raw])),
+      peers: profile.peers.filter((term) => !termMatchesAny(term, [raw])),
+      exclude: termMatchesAny(raw, profile.exclude) ? profile.exclude : [...profile.exclude, raw],
+    });
+    return nextWatched.map((entry) => entry.seed);
+  };
+
+  const handleAddProfileTerm = (group: ProfileGroup) => {
+    const raw = profileDrafts[group].trim();
+    if (!raw) return;
+    const cap = PROFILE_CAPS[group];
+    if (cap && profile[group].length >= cap) {
+      void appAlert(group === 'pillars' ? '方向最多 5 个' : '对标最多 10 个');
+      return;
+    }
+    setProfileDrafts((prev) => ({ ...prev, [group]: '' }));
+    if (group === 'exclude') {
+      applyExclude(raw);
+      return;
+    }
+    if (termMatchesAny(raw, profile[group])) return;
+    updateProfile({ ...profile, [group]: [...profile[group], raw] });
+  };
+
+  const handleRemoveProfileTerm = (group: ProfileGroup, term: string) => {
+    updateProfile({ ...profile, [group]: profile[group].filter((entry) => entry !== term) });
+  };
+
+  const handleAddPeer = (author: string) => {
+    const raw = author.trim();
+    if (!raw || profile.peers.length >= (PROFILE_CAPS.peers as number)) return;
+    if (peerTerms.has(raw.toLowerCase())) return;
+    updateProfile({ ...profile, peers: [...profile.peers, raw] });
+  };
+
+  const handleExcludeTerm = (term: string) => {
+    const raw = term.trim();
+    if (!raw || termMatchesAny(raw, profile.exclude)) return;
+    applyExclude(raw);
+  };
+
+  const handleExpandPillar = (term: string) => {
+    setSeedInput(term);
+    setActiveSeed(term);
   };
 
   const handleCopyCollectPrompt = async (term: string) => {
@@ -265,8 +408,76 @@ export function Automation({ isActive }: AutomationProps) {
         <div className="mt-3 flex items-center gap-4 text-[11px] uppercase tracking-[0.16em] text-text-tertiary">
           <span>{formatCount(corpusTotal)} 篇</span>
           <span>追踪 {watched.length}</span>
+          <span>对标 {profile.peers.length}</span>
+          {loadedAt && !isLoading ? (
+            <span>更新 {loadedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+          ) : null}
           {isLoading ? <span>加载中…</span> : null}
+          {!isLoading && corpusTotal === 0 ? <span>还没有样本</span> : null}
+          {!isLoading && corpusTotal > 0 && corpusTotal < 8 ? (
+            <span className="text-accent-primary">样本少</span>
+          ) : null}
         </div>
+
+        <section className="mt-6 border-y border-divider py-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base text-text-primary">档案</h2>
+            <span className="text-[11px] uppercase tracking-[0.16em] text-text-tertiary">不做优先</span>
+          </div>
+          <div className="mt-3 space-y-2.5">
+            {([
+              ['pillars', '方向', '加方向'],
+              ['peers', '对标', '加对标'],
+              ['exclude', '不做', '不做'],
+            ] as const).map(([group, label, placeholder]) => (
+              <div key={group} className="flex flex-wrap items-center gap-1.5">
+                <span className="w-10 shrink-0 text-xs font-bold text-text-secondary">{label}</span>
+                {profile[group].map((term) => (
+                  <span
+                    key={term}
+                    className="inline-flex items-center gap-0.5 rounded-full border border-border bg-surface-primary py-0.5 pl-2.5 pr-1 text-xs font-medium text-text-primary"
+                  >
+                    {group === 'pillars' ? (
+                      <button type="button" onClick={() => handleExpandPillar(term)} className="transition-colors hover:text-accent-primary">
+                        {term}
+                      </button>
+                    ) : (
+                      <span>{term}</span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveProfileTerm(group, term)}
+                      className="rounded-full p-0.5 text-text-tertiary transition-colors hover:text-red-500"
+                      aria-label={`删除${term}`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+                <span className="inline-flex items-center gap-0.5 rounded-full border border-dashed border-border px-2 py-0.5">
+                  <input
+                    value={profileDrafts[group]}
+                    onChange={(event) => setProfileDrafts((prev) => ({ ...prev, [group]: event.target.value }))}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') handleAddProfileTerm(group);
+                    }}
+                    placeholder={placeholder}
+                    className="w-16 bg-transparent text-xs font-medium text-text-primary outline-none placeholder:text-text-tertiary"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleAddProfileTerm(group)}
+                    disabled={!profileDrafts[group].trim()}
+                    className="rounded-full p-0.5 text-text-tertiary transition-colors hover:text-text-primary disabled:opacity-40"
+                    aria-label={`添加${label}`}
+                  >
+                    <Plus className="h-3 w-3" />
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
 
         {activeSeed ? (
           <section className="mt-8">
@@ -291,6 +502,9 @@ export function Automation({ isActive }: AutomationProps) {
                         <div className="min-w-0">
                           <p className="text-[10px] uppercase tracking-[0.18em] text-text-tertiary">
                             {candidate.kind === 'seed' ? '种子' : candidate.kind === 'tag' ? '标签' : '博主'}
+                            {termMatchesAny(candidate.term, profile.pillars) ? (
+                              <span className="ml-2 font-bold text-accent-primary">方向内</span>
+                            ) : null}
                           </p>
                           <h3 className="mt-1 truncate text-base text-text-primary">{candidate.term}</h3>
                         </div>
@@ -316,14 +530,33 @@ export function Automation({ isActive }: AutomationProps) {
                       {candidate.topTitle ? (
                         <p className="mt-2 truncate text-xs text-text-tertiary">代表作：{candidate.topTitle}</p>
                       ) : null}
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyCollectPrompt(candidate.term)}
-                        className="mt-3 inline-flex items-center gap-1 text-[11px] font-bold text-accent-primary hover:underline"
-                      >
-                        <Copy className="h-3 w-3" />
-                        采集
-                      </button>
+                      <div className="mt-3 flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyCollectPrompt(candidate.term)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-accent-primary hover:underline"
+                        >
+                          <Copy className="h-3 w-3" />
+                          采集
+                        </button>
+                        {candidate.kind === 'author' ? (
+                          <button
+                            type="button"
+                            onClick={() => handleAddPeer(candidate.term)}
+                            disabled={peerTerms.has(candidate.term.trim().toLowerCase())}
+                            className="text-[11px] font-bold text-text-secondary transition-colors hover:text-text-primary disabled:opacity-50"
+                          >
+                            {peerTerms.has(candidate.term.trim().toLowerCase()) ? '已对标' : '对标'}
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => handleExcludeTerm(candidate.term)}
+                          className="text-[11px] font-bold text-text-tertiary transition-colors hover:text-red-500"
+                        >
+                          不做
+                        </button>
+                      </div>
                     </article>
                   );
                 })}
