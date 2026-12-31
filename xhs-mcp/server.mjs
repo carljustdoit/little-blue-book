@@ -21,7 +21,7 @@ const SERVER_VERSION = '0.1.0';
 const PROTOCOL_VERSION = '2024-11-05';
 const DEFAULT_MIN_INTERVAL_MS = Number(process.env.XIAOLANSHU_XHS_MCP_MIN_INTERVAL_MS || 1500);
 const DEFAULT_MAX_INTERVAL_MS = Number(process.env.XIAOLANSHU_XHS_MCP_MAX_INTERVAL_MS || 3500);
-const MAX_COLLECT_LIMIT = 50;
+const MAX_COLLECT_LIMIT = 100;
 
 function log(...args) {
   console.error(`[${SERVER_NAME}]`, ...args);
@@ -1099,7 +1099,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         keyword: { type: 'string', description: 'Search keyword' },
-        limit: { type: 'number', description: 'Max notes to return (1-50, default 20)' },
+        limit: { type: 'number', description: 'Max notes to return (1-100, default 20)' },
         sort: { type: 'string', description: 'Sort: general | popular | latest | likes | collects (default general). likes/collects rank locally by captured counts.', enum: ['general', 'popular', 'latest', 'likes', 'collects'] },
         noteType: { type: 'string', description: 'Backend filter: all | video | image (default all)', enum: ['all', 'video', 'image'] },
       },
@@ -1114,7 +1114,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         category: { type: 'string', description: 'Hot category (default food)', enum: ['fashion', 'food', 'cosmetics', 'movie', 'career', 'love', 'home', 'gaming', 'travel', 'fitness'] },
-        limit: { type: 'number', description: 'Max notes to return (1-50, default 20)' },
+        limit: { type: 'number', description: 'Max notes to return (1-100, default 20)' },
         fetchDetails: { type: 'boolean', description: 'Fetch full note detail for each (default false)' },
         includeComments: { type: 'boolean', description: 'With fetchDetails: include comments (default false)' },
       },
@@ -1142,7 +1142,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         keyword: { type: 'string', description: 'Search keyword' },
-        limit: { type: 'number', description: 'Max notes (1-50, default 10)' },
+        limit: { type: 'number', description: 'Max notes (1-100, default 10)' },
         sort: { type: 'string', description: 'Sort: general | popular | latest | likes | collects (default general). likes/collects rank locally by captured counts.', enum: ['general', 'popular', 'latest', 'likes', 'collects'] },
         noteType: { type: 'string', description: 'Backend filter: all | video | image (default all)', enum: ['all', 'video', 'image'] },
         includeComments: { type: 'boolean', description: 'Fetch comments per note (default false)' },
@@ -1159,7 +1159,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         profileUrl: { type: 'string', description: 'Blogger profile URL (https://www.xiaohongshu.com/user/profile/...)' },
-        limit: { type: 'number', description: 'Max notes (1-50, default 20)' },
+        limit: { type: 'number', description: 'Max notes (1-100, default 20)' },
         includeComments: { type: 'boolean', description: 'Fetch comments per note (default false)' },
         saveToXiaolanshu: { type: 'boolean', description: 'Also ingest into 小蓝书 knowledge API if running (default false)' },
       },

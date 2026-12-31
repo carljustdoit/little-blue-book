@@ -159,11 +159,11 @@ extractXhsNotePayload / extractXhsCommentsPayload / scrollXhsSearchTab）与
 | 工具 | 行为 |
 |---|---|
 | `xhs_status` | 报告浏览器模式隔离配置的登录态，后端模式下还有 CLI 登录态 |
-| `xhs_search` | 关键词搜索（1–50 条，默认 20），sort=general/popular/latest/likes/collects，noteType=all/video/image；只读（浏览器模式下 popular/likes/collects 按捕获卡的互动数本地排序） |
+| `xhs_search` | 关键词搜索（1–100 条，默认 20），sort=general/popular/latest/likes/collects，noteType=all/video/image；只读（浏览器模式下 popular/likes/collects 按捕获卡的互动数本地排序） |
 | `xhs_hot` | 按分类（fashion/food/cosmetics/movie/career/love/home/gaming/travel/fitness）刷热门 feed，可选逐篇取详情 |
 | `xhs_get_note` | 单篇全文：标题/正文/作者/标签/赞藏评/图片/视频URL/评论（默认带评论，上限 50） |
-| `xhs_collect_keyword` | 搜索 + 逐篇访问，1.5–3.5s 随机节流（与扩展同节奏），上限 50，可选 `saveToXiaolanshu=true` 直接入库 |
-| `xhs_collect_blogger` | 滚博主主页 feed + 逐篇访问，上限 50，可选入库 |
+| `xhs_collect_keyword` | 搜索 + 逐篇访问，1.5–3.5s 随机节流（与扩展同节奏），上限 100，可选 `saveToXiaolanshu=true` 直接入库 |
+| `xhs_collect_blogger` | 滚博主主页 feed + 逐篇访问，上限 100，可选入库 |
 | `xhs_save_notes` | 把已采的笔记对象 POST 到本地知识库 API（`/api/knowledge/xhs/v2/entries`，读 store 目录里的 per-install 令牌）；需桌面 app 在运行 |
 
 两种模式：
@@ -237,7 +237,7 @@ video-director、wander-synthesis、writing-style、wwud，加上我们自加的
 档案存 localStorage（`xiaolanshu.direction-radar.profile`）。状态行只报本地真实量（样本篇数、上次更新时间）。
 候选卡与追踪行的「采集」是真一键：经 app 的 `mcp:call` 通道（tools/call）直调
 `xhs_collect_keyword`（带评论、直接入库），不走聊天、不需要模型；
-篇数（10/20/30/50，默认 20）与排序（综合/最热/点赞/收藏）由页面选择器决定并持久化：
+篇数（10/20/30/50/100，默认 20）与排序（综合/最热/点赞/收藏）由页面选择器决定并持久化：
 最热/点赞面向找爆款，收藏偏向找值得囤的高价值内容；
 服务器在设置 MCP 里注册为 `xiaolanshu-xhs`，未注册时用同 id 的内联定义兜底。
 为此 xhs-mcp 的 stdio 支持双分帧：标准客户端 NDJSON，app 内 Content-Length 分帧，回复跟随请求分帧。
@@ -249,5 +249,5 @@ video-director、wander-synthesis、writing-style、wwud，加上我们自加的
   SIGTERM 到主进程），禁止 SIGKILL/`pkill -f` 连坐杀子进程。
 - 绝不裸跑 `xhs login` / `xhs status`（会抽日常浏览器 Cookie 并弹 macOS Keychain）；
   后端模式一律 `--cookie-source xiaolanshu-none`，且该模式默认关闭。
-- 采集只读：不点赞、不评论、不发布；节流 1.5–3.5s；单次上限 50。
+- 采集只读：不点赞、不评论、不发布；节流 1.5–3.5s；单次上限 100（页面可选 10/20/30/50/100，默认 20；100 篇带评论约需 8–15 分钟）。
 - 日常浏览器与真实小红书账号不要随意接入；用隔离配置与测试数据。

@@ -75,7 +75,7 @@ const COLLECT_SORT_OPTIONS: Array<{ value: CollectSort; label: string }> = [
   { value: 'collects', label: '收藏' },
 ];
 
-const COLLECT_LIMIT_OPTIONS = [10, 20, 30, 50];
+const COLLECT_LIMIT_OPTIONS = [10, 20, 30, 50, 100];
 
 const COLLECT_PREFS_KEY = 'xiaolanshu.direction-radar.collect-prefs';
 
