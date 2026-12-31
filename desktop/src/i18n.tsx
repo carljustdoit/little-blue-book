@@ -33,7 +33,7 @@ const zhCN = {
   'app.confirm': '确定',
   'app.processing': '处理中...',
 
-  'nav.newChat': '新对话',
+  'nav.newChat': '创作',
   'nav.search': '资料库',
   'nav.assets': '资产库',
   'nav.automation': '方向雷达',
@@ -200,7 +200,7 @@ const enUS: Record<keyof typeof zhCN, string> = {
   'app.confirm': 'Confirm',
   'app.processing': 'Processing...',
 
-  'nav.newChat': 'New chat',
+  'nav.newChat': 'Create',
   'nav.search': 'Library',
   'nav.assets': 'Assets',
   'nav.automation': 'Direction Radar',

@@ -45,10 +45,13 @@ type SidebarNavItem = {
 };
 
 const NAV_ITEMS: SidebarNavItem[] = [
-  { key: 'new-chat', view: 'redclaw', labelKey: 'nav.newChat', icon: Edit, redclawAction: 'new', primary: true },
-  { key: 'search', view: 'knowledge', labelKey: 'nav.search', icon: BookOpenText, primary: true },
   { key: 'automation', view: 'automation', labelKey: 'nav.automation', icon: Compass, primary: true },
   { key: 'skills', view: 'skills', labelKey: 'nav.skills', icon: Puzzle, primary: true },
+  // Library and Create sit at the bottom of the sidebar (mt-auto on
+  // Library in the renderer): research starts at the top, the raw
+  // library and creation are the last steps.
+  { key: 'search', view: 'knowledge', labelKey: 'nav.search', icon: BookOpenText, primary: true },
+  { key: 'new-chat', view: 'redclaw', labelKey: 'nav.newChat', icon: Edit, redclawAction: 'new', primary: true },
   // Personal research fork: Free creation (generation-studio) and Wander
   // are hidden from the sidebar to keep the daily path short. The pages
   // and routes still exist in the bundle; remove these comments from
@@ -405,6 +408,7 @@ export function Layout({ children, currentView, onNavigate, immersiveMode = fals
           'app-sidebar-nav-item relative w-full rounded-xl transition-all font-normal inline-flex items-center',
           sidebarVisualCollapsed ? 'app-sidebar-nav-item--collapsed justify-center' : 'app-sidebar-nav-item--expanded',
           primary && 'app-sidebar-nav-item--primary',
+          key === 'search' && 'mt-auto',
           isActive
             ? 'app-sidebar-nav-item--active-special shadow-none'
             : 'app-sidebar-nav-item--plain'
