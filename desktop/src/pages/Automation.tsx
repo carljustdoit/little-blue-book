@@ -1159,9 +1159,9 @@ export function Automation({ isActive }: AutomationProps) {
         </div>
 
         {showCollectSettings ? (
-          <div className="mt-4 space-y-2.5 border-t border-divider pt-4">
+          <div className="mt-4 space-y-4 border-t border-divider pt-4">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="serif-label w-10 shrink-0 text-sm text-text-primary">篇数</span>
+              <span className="serif-label w-16 shrink-0 text-sm text-text-primary">存多少</span>
               {COLLECT_LIMIT_OPTIONS.map((limit) => (
                 <button
                   key={limit}
@@ -1176,9 +1176,12 @@ export function Automation({ isActive }: AutomationProps) {
                   {limit}
                 </button>
               ))}
+              <span className="basis-full pl-16 text-[11px] leading-4 text-text-tertiary">
+                按词采集时，每次存进资料库的帖子数（带评论，越多越慢）
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="serif-label w-10 shrink-0 text-sm text-text-primary">样本</span>
+              <span className="serif-label w-16 shrink-0 text-sm text-text-primary">扫多少</span>
               {EXPLORE_SAMPLE_OPTIONS.map((sample) => (
                 <button
                   key={sample}
@@ -1193,10 +1196,12 @@ export function Automation({ isActive }: AutomationProps) {
                   {sample}
                 </button>
               ))}
-              <span className="text-[11px] text-text-tertiary">一键找扫多少帖子</span>
+              <span className="basis-full pl-16 text-[11px] leading-4 text-text-tertiary">
+                一键找时扫过的帖子数（只看标题和点赞，不存，用来先了解网上有什么）
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="serif-label w-10 shrink-0 text-sm text-text-primary">排序</span>
+              <span className="serif-label w-16 shrink-0 text-sm text-text-primary">排序</span>
               {COLLECT_SORT_OPTIONS.map((option) => (
                 <button
                   key={option.value}
@@ -1211,6 +1216,9 @@ export function Automation({ isActive }: AutomationProps) {
                   {option.label}
                 </button>
               ))}
+              <span className="basis-full pl-16 text-[11px] leading-4 text-text-tertiary">
+                决定先采哪几篇：综合按平台顺序，最热 / 点赞 / 收藏按该数字从高到低
+              </span>
             </div>
           </div>
         ) : null}

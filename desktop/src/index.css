@@ -715,7 +715,7 @@ select {
 }
 
 .app-sidebar-nav-label--expanded {
-  max-width: 11rem;
+  max-width: none;
   opacity: 1;
   transform: translateX(0);
 }
