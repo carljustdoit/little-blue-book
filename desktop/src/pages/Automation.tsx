@@ -997,15 +997,13 @@ export function Automation({ isActive }: AutomationProps) {
         </div>
 
         <div className="mt-3 flex items-center gap-4 text-[11px] uppercase tracking-[0.16em] text-text-tertiary">
-          <span>{formatCount(corpusTotal)} 篇</span>
-          <span>追踪 {watched.length}</span>
-          <span>对标 {profile.peers.length}</span>
+          <span>有评论的帖子 {formatCount(researchCorpus.length)} 篇</span>
           {loadedAt && !isLoading ? (
             <span>更新 {loadedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
           ) : null}
           {isLoading ? <span>加载中…</span> : null}
           {!isLoading && corpusTotal === 0 ? <span>还没有样本</span> : null}
-          {!isLoading && corpusTotal > 0 && corpusTotal < 8 ? (
+          {!isLoading && researchCorpus.length > 0 && researchCorpus.length < 8 ? (
             <span className="text-accent-primary">样本少</span>
           ) : null}
         </div>
