@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Compass, Copy, Plus, Search, Trash2, TrendingUp, X } from 'lucide-react';
 import { appAlert } from '../utils/appDialogs';
 import type { KnowledgeCatalogSummary } from '../features/knowledge/knowledgeModel';
@@ -262,6 +262,13 @@ function summarizeCandidate(
 
 type CommentCategory = '追问' | '行动' | '反驳' | '补充' | '情绪' | '作者' | '其他';
 
+interface CommentSample {
+  text: string;
+  category: CommentCategory;
+  likes: number;
+  author: string;
+}
+
 const COMMENT_CATEGORIES: CommentCategory[] = ['追问', '行动', '反驳', '补充', '情绪', '作者', '其他'];
 
 // Local heuristic classifier for collected comments (no model): demand
@@ -404,6 +411,8 @@ export function Automation({ isActive }: AutomationProps) {
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const [collectingTerm, setCollectingTerm] = useState<string | null>(null);
   const [semanticByItem, setSemanticByItem] = useState<Record<string, Record<CommentCategory, number>>>({});
+  const [samplesByItem, setSamplesByItem] = useState<Record<string, CommentSample[]>>({});
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const [showCollectSettings, setShowCollectSettings] = useState(false);
   const [showProfilePanel, setShowProfilePanel] = useState(false);
   const [showAllTags, setShowAllTags] = useState(false);
@@ -446,6 +455,7 @@ export function Automation({ isActive }: AutomationProps) {
   const loadCommentSemantics = useCallback(async (items: KnowledgeCatalogSummary[]) => {
     const targets = items.slice(0, 120);
     const results: Record<string, Record<CommentCategory, number>> = {};
+    const sampleResults: Record<string, CommentSample[]> = {};
     let cursor = 0;
     const worker = async () => {
       while (cursor < targets.length) {
@@ -463,12 +473,25 @@ export function Automation({ isActive }: AutomationProps) {
           const comments = Array.isArray(snapshot.comments) ? snapshot.comments : [];
           if (comments.length === 0) continue;
           const counts = Object.fromEntries(COMMENT_CATEGORIES.map((category) => [category, 0])) as Record<CommentCategory, number>;
+          const samples: CommentSample[] = [];
           for (const entry of comments as Array<Record<string, unknown>>) {
             const content = (entry.content || {}) as { text?: string };
-            const author = (entry.author || {}) as { isNoteAuthor?: boolean };
-            counts[classifyComment(content.text || '', author.isNoteAuthor === true)] += 1;
+            const author = (entry.author || {}) as { isNoteAuthor?: boolean; nickname?: string };
+            const metrics = (entry.metrics || {}) as { likes?: number };
+            const text = String(content.text || '').trim();
+            const category = classifyComment(text, author.isNoteAuthor === true);
+            counts[category] += 1;
+            if (text) {
+              samples.push({
+                text: text.slice(0, 80),
+                category,
+                likes: Number(metrics.likes || 0),
+                author: String(author.nickname || ''),
+              });
+            }
           }
           results[item.itemId] = counts;
+          sampleResults[item.itemId] = samples.sort((a, b) => b.likes - a.likes).slice(0, 8);
         } catch {
           // semantics are best-effort; missing detail just means no counts
         }
@@ -476,6 +499,7 @@ export function Automation({ isActive }: AutomationProps) {
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
     setSemanticByItem((prev) => ({ ...prev, ...results }));
+    setSamplesByItem((prev) => ({ ...prev, ...sampleResults }));
   }, []);
 
   useEffect(() => {
@@ -556,6 +580,79 @@ export function Automation({ isActive }: AutomationProps) {
     () => new Set(profile.peers.map((term) => term.trim().toLowerCase())),
     [profile.peers],
   );
+
+  const topicDetail = useMemo(() => {
+    if (!activeSeed) return null;
+    const matched = corpus.filter((item) => itemMatchesSeed(item, activeSeed));
+    if (matched.length === 0) return null;
+    const videoCount = matched.filter((item) => item.hasVideo).length;
+    const coTags = new Map<string, number>();
+    for (const item of matched) {
+      for (const tag of new Set((item.tags || []).map((value) => String(value || '').trim()).filter(Boolean))) {
+        if (!termMatchesAny(tag, [activeSeed]) && !termMatchesAny(tag, profile.exclude)) {
+          coTags.set(tag, (coTags.get(tag) || 0) + 1);
+        }
+      }
+    }
+    const corpusTagCounts = new Map<string, number>();
+    for (const item of corpus) {
+      for (const tag of new Set((item.tags || []).map((value) => String(value || '').trim()).filter(Boolean))) {
+        corpusTagCounts.set(tag, (corpusTagCounts.get(tag) || 0) + 1);
+      }
+    }
+    const maxTagFrequency = Math.max(1, Math.floor(corpus.length * 0.5));
+    const relatedTopics = [...coTags.entries()]
+      .filter(([tag]) => (corpusTagCounts.get(tag) || 0) <= maxTagFrequency)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([tag]) => tag);
+    const authors = new Map<string, number>();
+    for (const item of matched) {
+      const author = String(item.author || '').trim();
+      if (author) authors.set(author, (authors.get(author) || 0) + 1);
+    }
+    const topAuthors = [...authors.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const byEngagement = [...matched].sort(
+      (a, b) => ((b.likes || 0) + (b.collects || 0)) - ((a.likes || 0) + (a.collects || 0)),
+    );
+    const semantic = Object.fromEntries(COMMENT_CATEGORIES.map((category) => [category, 0])) as Record<CommentCategory, number>;
+    const samples: CommentSample[] = [];
+    for (const item of matched) {
+      const counts = semanticByItem[item.itemId];
+      if (counts) {
+        for (const category of COMMENT_CATEGORIES) semantic[category] += counts[category] || 0;
+      }
+      samples.push(...(samplesByItem[item.itemId] || []));
+    }
+    const topSamples = (category: CommentCategory) =>
+      samples.filter((sample) => sample.category === category).sort((x, y) => y.likes - x.likes).slice(0, 2);
+    const dates = matched
+      .map((item) => itemPublishDate(item))
+      .filter((entry): entry is { date: Date; source: 'publish' | 'ingest' } => Boolean(entry))
+      .map((entry) => entry.date)
+      .sort((a, b) => a.getTime() - b.getTime());
+    return {
+      matched,
+      videoCount,
+      imageCount: matched.length - videoCount,
+      relatedTopics,
+      topAuthors,
+      representative: byEngagement.slice(0, 2),
+      mostViewed: byEngagement.slice(0, 3),
+      likesMedian: medianOf(matched.map((item) => item.likes || 0)),
+      collectsMedian: medianOf(matched.map((item) => item.collects || 0)),
+      commentsMedian: medianOf(matched.map((item) => item.commentsCount || 0)),
+      semantic,
+      semanticTotal: COMMENT_CATEGORIES.reduce((sum, category) => sum + semantic[category], 0),
+      askSamples: topSamples('追问'),
+      actionSamples: topSamples('行动'),
+      dateRange: dates.length > 0 ? `${formatMonth(dates[0])}–${formatMonth(dates[dates.length - 1])}` : '',
+    };
+  }, [activeSeed, corpus, profile.exclude, semanticByItem, samplesByItem]);
+
+  useEffect(() => {
+    if (activeSeed) scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [activeSeed]);
 
   const watchedStats = useMemo(
     () => watched.map((entry) => ({
@@ -689,7 +786,7 @@ export function Automation({ isActive }: AutomationProps) {
   const activeSortLabel = COLLECT_SORT_OPTIONS.find((option) => option.value === collectSort)?.label || '';
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div ref={scrollRef} className="h-full overflow-y-auto">
       <div className="mx-auto w-full max-w-3xl px-6 py-10">
         <p className="text-[11px] uppercase tracking-[0.2em] text-text-tertiary">Direction Radar</p>
         <h1 className="mt-2 text-3xl text-text-primary">寻找新方向</h1>
@@ -862,11 +959,98 @@ export function Automation({ isActive }: AutomationProps) {
           </section>
         ) : null}
 
+        {activeSeed && topicDetail ? (
+          <section className="mt-10">
+            <div className="flex items-baseline justify-between gap-4 border-b border-divider pb-3">
+              <h2 className="display-serif-title text-xl text-text-primary">{activeSeed}</h2>
+              <span className="shrink-0 text-xs text-text-secondary">
+                {topicDetail.matched.length} 篇{topicDetail.dateRange ? ` · ${topicDetail.dateRange}` : ''}
+              </span>
+            </div>
+            <div className="space-y-6 py-5">
+              <div>
+                <p className="serif-label text-sm text-text-primary">发什么</p>
+                <p className="mt-2 text-sm text-text-secondary">
+                  图文 {topicDetail.imageCount} · 视频 {topicDetail.videoCount}
+                </p>
+                <div className="mt-2 space-y-1.5">
+                  {topicDetail.representative.map((item) => (
+                    <p key={item.itemId} className="truncate text-sm">
+                      <span className="display-serif-title text-text-primary">{String(item.title || '').slice(0, 48)}</span>{' '}
+                      <span className="text-xs text-text-tertiary">{item.author}</span>
+                    </p>
+                  ))}
+                </div>
+                {topicDetail.relatedTopics.length > 0 ? (
+                  <p className="mt-2 text-sm text-text-secondary">
+                    一起出现：{' '}
+                    {topicDetail.relatedTopics.map((tag, index) => (
+                      <span key={tag}>
+                        {index > 0 ? ' · ' : ''}
+                        <button type="button" onClick={() => handleExpandPillar(tag)} className="font-medium text-text-primary transition-colors hover:text-accent-primary">
+                          {tag}
+                        </button>
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
+                {topicDetail.topAuthors.length > 0 ? (
+                  <p className="mt-1 text-sm text-text-secondary">
+                    谁在发：{topicDetail.topAuthors.map(([name, count]) => `${name} ${count} 篇`).join(' · ')}
+                  </p>
+                ) : null}
+              </div>
+              <div>
+                <p className="serif-label text-sm text-text-primary">看什么</p>
+                <div className="mt-2 space-y-1.5">
+                  {topicDetail.mostViewed.map((item) => (
+                    <p key={item.itemId} className="flex items-baseline justify-between gap-4 text-sm">
+                      <span className="display-serif-title min-w-0 truncate text-text-primary">{String(item.title || '').slice(0, 48)}</span>
+                      <span className="shrink-0 text-xs text-text-tertiary">赞 {formatCount(item.likes || 0)} · 藏 {formatCount(item.collects || 0)}</span>
+                    </p>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-text-tertiary">
+                  通常 · 赞 {formatCount(topicDetail.likesMedian)} · 藏 {formatCount(topicDetail.collectsMedian)} · 评论 {formatCount(topicDetail.commentsMedian)}
+                </p>
+              </div>
+              <div>
+                <p className="serif-label text-sm text-text-primary">说什么</p>
+                {topicDetail.semanticTotal > 0 ? (
+                  <>
+                    <p className="mt-2 text-sm text-text-secondary">
+                      评论 {topicDetail.semanticTotal} 条 ·{' '}
+                      {COMMENT_CATEGORIES.map((category) => ({ category, count: topicDetail.semantic[category] }))
+                        .filter((entry) => entry.count > 0)
+                        .sort((a, b) => b.count - a.count)
+                        .slice(0, 4)
+                        .map((entry) => `${entry.category} ${entry.count}`)
+                        .join(' · ')}
+                    </p>
+                    {topicDetail.askSamples.map((sample, index) => (
+                      <p key={`ask-${index}`} className="mt-2 text-sm leading-6 text-text-secondary">
+                        追问：“{sample.text}”{sample.author ? <span className="text-xs text-text-tertiary"> — {sample.author}</span> : null}
+                      </p>
+                    ))}
+                    {topicDetail.actionSamples.map((sample, index) => (
+                      <p key={`act-${index}`} className="mt-1 text-sm leading-6 text-text-secondary">
+                        行动：“{sample.text}”{sample.author ? <span className="text-xs text-text-tertiary"> — {sample.author}</span> : null}
+                      </p>
+                    ))}
+                  </>
+                ) : (
+                  <p className="mt-2 text-sm text-text-tertiary">评论暂无样本。</p>
+                )}
+              </div>
+            </div>
+          </section>
+        ) : null}
+
         {activeSeed ? (
           <section className="mt-10">
             <div className="flex items-center gap-2 border-b border-divider pb-3">
               <TrendingUp className="h-4 w-4 text-accent-primary" />
-              <h2 className="text-base text-text-primary">{activeSeed}</h2>
+              <h2 className="text-base text-text-primary">相关</h2>
             </div>
             {candidates.length === 0 ? (
               <div className="py-12 text-center">
