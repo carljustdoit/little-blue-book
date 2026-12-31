@@ -577,9 +577,18 @@ export function Automation({ isActive }: AutomationProps) {
               <h2 className="text-base text-text-primary">{activeSeed}</h2>
             </div>
             {candidates.length === 0 ? (
-              <p className="py-10 text-center text-sm text-text-tertiary">
-                还没有相关笔记。
-              </p>
+              <div className="py-10 text-center">
+                <p className="text-sm text-text-tertiary">还没有相关笔记。</p>
+                <button
+                  type="button"
+                  onClick={() => void handleCollect(activeSeed)}
+                  disabled={collectingTerm !== null}
+                  className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-full bg-accent-primary px-5 text-sm font-bold text-[rgb(var(--color-primary-text))] transition-all hover:opacity-90 active:scale-95 disabled:opacity-40"
+                >
+                  <Copy className="h-4 w-4" />
+                  {collectingTerm === activeSeed ? '采集中' : '采集'}
+                </button>
+              </div>
             ) : (
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {candidates.map((candidate) => {
