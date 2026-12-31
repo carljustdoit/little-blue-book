@@ -1,5 +1,5 @@
 import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { MessageSquare, Settings as SettingsIcon, Folder, Pencil, ChevronDown, Sun, Moon, AlertCircle, Bell, Clock3, Edit, BookOpenText, Trash2, Crown, BadgeCheck, X, Loader2, ExternalLink, RefreshCw, Gift, Monitor, Box, ShieldCheck, Coins, Headphones, Sparkles, Puzzle } from 'lucide-react';
+import { MessageSquare, Settings as SettingsIcon, Folder, Pencil, ChevronDown, Sun, Moon, AlertCircle, Bell, Compass, Edit, BookOpenText, Trash2, Crown, BadgeCheck, X, Loader2, ExternalLink, RefreshCw, Gift, Monitor, Box, ShieldCheck, Coins, Headphones, Sparkles, Puzzle } from 'lucide-react';
 import { clsx } from 'clsx';
 import type { ImmersiveMode, ViewType } from '../features/app-shell/types';
 import { NotificationCenterDrawer } from './NotificationCenterDrawer';
@@ -47,7 +47,7 @@ type SidebarNavItem = {
 const NAV_ITEMS: SidebarNavItem[] = [
   { key: 'new-chat', view: 'redclaw', labelKey: 'nav.newChat', icon: Edit, redclawAction: 'new', primary: true },
   { key: 'search', view: 'knowledge', labelKey: 'nav.search', icon: BookOpenText, primary: true },
-  // Personal fork: Automation nav entry removed (scheduled agent jobs are unused without a configured model).
+  { key: 'automation', view: 'automation', labelKey: 'nav.automation', icon: Compass, primary: true },
   { key: 'skills', view: 'skills', labelKey: 'nav.skills', icon: Puzzle, primary: true },
   // Personal research fork: Free creation (generation-studio) and Wander
   // are hidden from the sidebar to keep the daily path short. The pages
