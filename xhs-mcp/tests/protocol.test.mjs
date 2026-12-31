@@ -62,6 +62,7 @@ try {
   assert.deepEqual(names, [
     'xhs_collect_blogger',
     'xhs_collect_keyword',
+    'xhs_explore_hot',
     'xhs_get_note',
     'xhs_hot',
     'xhs_save_notes',

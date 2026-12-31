@@ -416,6 +416,8 @@ export function Automation({ isActive }: AutomationProps) {
   const [showCollectSettings, setShowCollectSettings] = useState(false);
   const [showProfilePanel, setShowProfilePanel] = useState(false);
   const [showAllTags, setShowAllTags] = useState(false);
+  const [exploreTerms, setExploreTerms] = useState<string[] | null>(null);
+  const [exploringHot, setExploringHot] = useState(false);
   const initialCollectPrefs = useMemo(loadCollectPrefs, []);
   const [collectLimit, setCollectLimit] = useState(initialCollectPrefs.limit);
   const [collectSort, setCollectSort] = useState<CollectSort>(initialCollectPrefs.sort);
@@ -685,6 +687,28 @@ export function Automation({ isActive }: AutomationProps) {
     const next = watched.filter((entry) => entry.seed !== seed);
     setWatched(next);
     saveWatched(next);
+  };
+
+  const handleExploreHot = async () => {
+    if (exploringHot) return;
+    setExploringHot(true);
+    try {
+      const server = await resolveXhsServer();
+      const result = await callXhsTool(server, 'xhs_explore_hot', { limit: 60 });
+      const terms = Array.isArray(result.trendingQueries)
+        ? result.trendingQueries.filter((term): term is string => typeof term === 'string' && term.trim().length > 0)
+        : [];
+      if (terms.length === 0) {
+        void appAlert('暂时没拿到全网热搜，稍后再试。');
+        return;
+      }
+      setExploreTerms(terms);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      void appAlert(`全网热搜没拿到：${message.slice(0, 160)}`);
+    } finally {
+      setExploringHot(false);
+    }
   };
 
   const updateProfile = (next: ResearchProfile) => {
@@ -1137,10 +1161,55 @@ export function Automation({ isActive }: AutomationProps) {
           </section>
         ) : null}
 
+        {exploreTerms && exploreTerms.length > 0 ? (
+          <section className="mt-10">
+            <div className="flex items-baseline justify-between gap-4 border-b border-divider pb-3">
+              <h2 className="text-base text-text-primary">全网热搜</h2>
+              <button
+                type="button"
+                onClick={() => setExploreTerms(null)}
+                className="text-xs font-bold text-text-tertiary transition-colors hover:text-text-primary"
+              >
+                收起
+              </button>
+            </div>
+            <div className="divide-y divide-border">
+              {exploreTerms.map((term, index) => (
+                <div key={`${term}-${index}`} className="flex items-center gap-3 py-2.5">
+                  <span className="serif-label w-6 shrink-0 text-sm text-text-tertiary">{index + 1}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleExpandPillar(term)}
+                    className="display-serif-title min-w-0 flex-1 truncate text-left text-base text-text-primary transition-colors hover:text-accent-primary"
+                  >
+                    {term}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCollect(term)}
+                    disabled={collectingTerm !== null}
+                    className="shrink-0 text-xs font-bold text-accent-primary transition-opacity hover:underline disabled:opacity-50"
+                  >
+                    {collectingTerm === term ? '采集中' : '采集'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         {tagStats.length > 0 ? (
           <section className="mt-10">
-            <div className="border-b border-divider pb-3">
+            <div className="flex items-baseline justify-between gap-4 border-b border-divider pb-3">
               <h2 className="text-base text-text-primary">热门话题</h2>
+              <button
+                type="button"
+                onClick={() => void handleExploreHot()}
+                disabled={exploringHot}
+                className="text-xs font-bold text-accent-primary transition-opacity hover:underline disabled:opacity-50"
+              >
+                {exploringHot ? '加载中' : '看全网'}
+              </button>
             </div>
             <div className="divide-y divide-border">
               {visibleTags.map((stat, index) => {

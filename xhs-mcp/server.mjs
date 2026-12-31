@@ -235,6 +235,9 @@ const EXTRACT_LINKS_SOURCE = `
       likes: parseCountText(interact.liked_count),
       collects: parseCountText(interact.collected_count),
       comments: parseCountText(interact.comment_count),
+      tags: Array.isArray(card && card.tag_list)
+        ? card.tag_list.map((tag) => normalizeText((tag && (tag.name || tag.tag_name || tag.title)) || (typeof tag === 'string' ? tag : ''))).filter(Boolean)
+        : [],
     });
   }
   for (const record of store) {
@@ -263,6 +266,70 @@ const EXTRACT_LINKS_SOURCE = `
     links.push({ url, title });
   });
   return { title: normalizeText(document.title), source: location.href, urls: links.map((i) => i.url), links, notes: capturedNotes };
+})()`;
+
+const EXTRACT_FEED_SOURCE = `
+(() => {
+  function parseCountText(value) {
+    if (value === null || value === undefined) return 0;
+    const cleaned = String(value).trim().replace(/[\s,]/g, '').replace(/[^0-9.\u4e00-\u9fa5]/g, '');
+    if (!cleaned) return 0;
+    if (cleaned.includes('\u4ebf')) { const n = parseFloat(cleaned.replace('\u4ebf', '')); return isNaN(n) ? 0 : Math.round(n * 100000000); }
+    if (cleaned.includes('\u4e07')) { const n = parseFloat(cleaned.replace('\u4e07', '')); return isNaN(n) ? 0 : Math.round(n * 10000); }
+    const n = parseFloat(cleaned);
+    return isNaN(n) ? 0 : Math.round(n);
+  }
+  function getInitialState() {
+    const scripts = document.querySelectorAll('script');
+    for (const script of scripts) {
+      const text = script.textContent || '';
+      if (!text.includes('window.__INITIAL_STATE__=')) continue;
+      try {
+        const jsonText = text.replace('window.__INITIAL_STATE__=', '').replace(/undefined/g, 'null').replace(/;$/, '');
+        return JSON.parse(jsonText);
+      } catch { return null; }
+    }
+    return null;
+  }
+  const state = window.__INITIAL_STATE__ || getInitialState() || {};
+  const feedRef = state.feed && state.feed.feeds;
+  const feeds = feedRef && Array.isArray(feedRef._value) ? feedRef._value
+    : (feedRef && Array.isArray(feedRef.value) ? feedRef.value : []);
+  const notes = [];
+  for (const item of feeds) {
+    if (!item || item.modelType === 'rec_query' || item.modelType === 'hot_query') continue;
+    const card = item.noteCard || item.note_card || item;
+    const noteId = String(item.id || '');
+    if (!noteId || !card) continue;
+    const interact = card.interactInfo || card.interact_info || {};
+    const token = String(item.xsecToken || '');
+    notes.push({
+      noteId,
+      url: 'https://www.xiaohongshu.com/explore/' + noteId + (token ? '?xsec_token=' + encodeURIComponent(token) : ''),
+      title: String(card.displayTitle || card.display_title || card.title || ''),
+      author: String((card.user && card.user.nickname) || ''),
+      authorUrl: card.user && card.user.userId ? 'https://www.xiaohongshu.com/user/profile/' + card.user.userId : '',
+      likes: parseCountText(interact.likedCount ?? interact.liked_count),
+      collects: parseCountText(interact.collectedCount ?? interact.collected_count),
+      comments: parseCountText(interact.commentCount ?? interact.comment_count),
+      tags: [],
+      noteType: String(card.type || ''),
+    });
+  }
+  return { notes };
+})()`;
+
+const EXTRACT_TRENDING_SOURCE = `
+(() => {
+  const store = window.__XIAOLANSHU_XHS_MCP_RESPONSES__ || [];
+  const rec = [...store].reverse().find((r) => /querytrending/.test(r.url || ''));
+  const queries = rec && rec.result && rec.result.data && Array.isArray(rec.result.data.queries) ? rec.result.data.queries : [];
+  const terms = [];
+  for (const q of queries) {
+    const term = String(q.search_word || q.title || q.desc || '').trim();
+    if (term && !terms.includes(term)) terms.push(term);
+  }
+  return { terms };
 })()`;
 
 const EXTRACT_NOTE_SOURCE = `
@@ -1126,6 +1193,17 @@ const TOOLS = [
     },
   },
   {
+    name: 'xhs_explore_hot',
+    description:
+      'Browse the platform explore (recommended) feed in browser mode and return captured note summaries with tags. This is the account/region personalized hot stream, independent of any keyword. Read-only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', description: 'Max notes to return (1-100, default 60)' },
+      },
+    },
+  },
+  {
     name: 'xhs_get_note',
     description:
       'Fetch one Xiaohongshu note: title, text, author, tags, like/collect/comment stats, images, video URL, and comments (captured API responses merged with page DOM). Read-only.',
@@ -1381,6 +1459,34 @@ async function callTool(name, args = {}) {
         saveToXiaolanshu: false,
       });
       return { category, source: 'backend-api', ...collected };
+    }
+    case 'xhs_explore_hot': {
+      if (useBackendApi()) {
+        throw new Error('xhs_explore_hot is browser-mode only; use xhs_hot in backend mode.');
+      }
+      const limit = clampLimit(args.limit, 60);
+      let notes = [];
+      let trendingQueries = [];
+      for (const host of ['www.rednote.com', 'www.xiaohongshu.com']) {
+        await browser.navigate(`https://${host}/explore`, 5000);
+        await browser.scrollPage(Math.max(2, Math.ceil(limit / 16)));
+        await sleep(800);
+        // The explore feed is server-rendered (SSR state) and its hot
+        // search terms ride a querytrending response; after scrolling,
+        // later pages arrive as captured feed XHRs. Merge all three.
+        const feedPayload = await browser.evaluate(EXTRACT_FEED_SOURCE).catch(() => null);
+        const capturedPayload = await browser.evaluate(EXTRACT_LINKS_SOURCE).catch(() => null);
+        const trendingPayload = await browser.evaluate(EXTRACT_TRENDING_SOURCE).catch(() => null);
+        const byId = new Map();
+        for (const note of [...(feedPayload?.notes || []), ...(capturedPayload?.notes || [])]) {
+          if (note?.noteId && !byId.has(note.noteId)) byId.set(note.noteId, note);
+        }
+        notes = [...byId.values()];
+        trendingQueries = Array.isArray(trendingPayload?.terms) ? trendingPayload.terms : [];
+        if (notes.length > 0 || trendingQueries.length > 0) break;
+      }
+      const sliced = notes.slice(0, limit);
+      return { source: 'explore-feed', count: sliced.length, notes: sliced, trendingQueries };
     }
     case 'xhs_get_note': {
       const url = String(args.url || '').trim();
