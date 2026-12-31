@@ -84,11 +84,11 @@ try {
     name: 'xhs_search',
     arguments: { keyword: '测试', limit: 2 },
   });
-  assert.equal(search.result.isError, false, JSON.stringify(search.result).slice(0, 500));
-  const searchBody = JSON.parse(search.result.content[0].text);
-  assert.equal(searchBody.keyword, '测试');
-  assert.ok(Array.isArray(searchBody.links));
-  console.log(`xhs_search ok: ${searchBody.links.length} link(s) (0 expected when logged out / login-walled)`);
+  // Logged-out test profile: search must fail loud with QR guidance
+  // instead of returning misleading empty results.
+  assert.equal(search.result.isError, true, JSON.stringify(search.result).slice(0, 500));
+  assert.match(search.result.content[0].text, /Not logged in/, search.result.content[0].text);
+  console.log('xhs_search logged-out guard ok: clear Not logged in error, browser left open');
 } finally {
   child.kill('SIGKILL');
   fs.rmSync(tmpRoot, { recursive: true, force: true });

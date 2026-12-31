@@ -208,6 +208,16 @@ const EXTRACT_LINKS_SOURCE = `
   // The search page's own /search/notes (or feed) responses carry the same
   // items the backend API returns, captured by the bridge.
   const store = Array.isArray(window.__XIAOLANSHU_XHS_MCP_RESPONSES__) ? window.__XIAOLANSHU_XHS_MCP_RESPONSES__ : [];
+  function parseCountText(value) {
+    if (!value) return 0;
+    const cleaned = String(value).trim().replace(/[\\s,]/g, '').replace(/[^0-9.\\u4e00-\\u9fa5]/g, '');
+    if (!cleaned) return 0;
+    if (cleaned.includes('\\u4ebf')) { const n = parseFloat(cleaned.replace('\\u4ebf', '')); return isNaN(n) ? 0 : Math.round(n * 100000000); }
+    if (cleaned.includes('\\u4e07')) { const n = parseFloat(cleaned.replace('\\u4e07', '')); return isNaN(n) ? 0 : Math.round(n * 10000); }
+    const n = parseFloat(cleaned);
+    return isNaN(n) ? 0 : Math.round(n);
+  }
+  const capturedNotes = [];
   function pushCaptured(item) {
     const card = item && item.note_card && typeof item.note_card === 'object' ? item.note_card : item;
     const noteId = String((item && item.id) || (card && card.note_id) || '').trim();
@@ -217,6 +227,16 @@ const EXTRACT_LINKS_SOURCE = `
     const url = 'https://www.xiaohongshu.com/explore/' + noteId + (token ? '?xsec_token=' + encodeURIComponent(token) : '');
     const title = normalizeText((card && (card.display_title || card.title)) || url);
     links.push({ url, title });
+    const interact = (card && card.interact_info) || {};
+    capturedNotes.push({
+      noteId,
+      url,
+      title,
+      author: String((card && card.user && card.user.nickname) || ''),
+      likes: parseCountText(interact.liked_count),
+      collects: parseCountText(interact.collected_count),
+      comments: parseCountText(interact.comment_count),
+    });
   }
   for (const record of store) {
     const urlText = String(record.url || '');
@@ -238,7 +258,7 @@ const EXTRACT_LINKS_SOURCE = `
       anchor.textContent || url);
     links.push({ url, title });
   });
-  return { title: normalizeText(document.title), source: location.href, urls: links.map((i) => i.url), links };
+  return { title: normalizeText(document.title), source: location.href, urls: links.map((i) => i.url), links, notes: capturedNotes };
 })()`;
 
 const EXTRACT_NOTE_SOURCE = `
@@ -1175,20 +1195,66 @@ function useBackendApi() {
 // Region note: www.xiaohongshu.com search may render an empty shell where
 // www.rednote.com renders results (and vice versa by network region). Try
 // the global domain first, then fall back to the CN domain.
-async function browserSearchLinks(keyword, limit) {
-  let links = [];
+async function ensureLoggedInForSearch() {
+  const state = await browser.pageState().catch(() => null);
+  if (state && state.loggedIn) return true;
+  if (state && state.looksLikeLogin) {
+    // Surface the QR modal for the user, then fail loud instead of
+    // returning misleading empty results. The browser stays open.
+    await browser.evaluate(`(() => {
+      const els = Array.from(document.querySelectorAll('button, a, div, span'));
+      const loginEl = els.find((el) => {
+        const t = String(el.textContent || '').trim();
+        return (t === 'Log in' || t === '登录') && el.children.length <= 2;
+      });
+      if (loginEl) loginEl.click();
+      return Boolean(loginEl);
+    })()`).catch(() => {});
+    await sleep(800);
+    throw new Error(
+      'Not logged in: scan the QR code in the MCP browser window (button-clicked for you), '
+      + 'then retry the same call. The browser stays open and this is the only step '
+      + 'that needs you — the session then persists in the MCP profile.',
+    );
+  }
+  return false;
+}
+
+async function browserSearchLinks(keyword, limit, sort = 'general') {
+  let notes = [];
   let pageTitle = '';
+  let checkedLogin = false;
   for (const host of ['www.rednote.com', 'www.xiaohongshu.com']) {
     const searchUrl = `https://${host}/search_result?keyword=${encodeURIComponent(keyword)}&source=web_explore_feed`;
     await browser.navigate(searchUrl, 4000);
+    if (!checkedLogin) {
+      checkedLogin = true;
+      await ensureLoggedInForSearch();
+    }
     await browser.scrollPage(Math.max(3, Math.ceil(limit / 8)));
     await sleep(800);
     const payload = await browser.evaluate(EXTRACT_LINKS_SOURCE);
-    links = (payload?.links || []).slice(0, limit);
+    const captured = Array.isArray(payload?.notes) ? payload.notes : [];
+    notes = captured.length > 0
+      ? captured
+      : (payload?.links || []).map((l) => ({ url: l.url, title: l.title, likes: 0, collects: 0, comments: 0 }));
     pageTitle = payload?.title || '';
-    if (links.length > 0) break;
+    if (notes.length > 0) break;
   }
-  return { links, pageTitle };
+  // "popular" in browser mode: the page's own sort UI is not reliably
+  // scriptable across regions, but captured cards carry interact counts,
+  // so rank locally by likes (then collects) — same intent as the API's
+  // popularity_descending, verified against live capture shapes.
+  if (sort === 'popular') {
+    notes = [...notes].sort((a, b) =>
+      (b.likes - a.likes) || (b.collects - a.collects) || (b.comments - a.comments));
+  }
+  const sliced = notes.slice(0, limit);
+  return {
+    links: sliced.map((n) => ({ url: n.url, title: n.title })),
+    notes: sliced,
+    pageTitle,
+  };
 }
 
 async function callTool(name, args = {}) {
@@ -1260,8 +1326,12 @@ async function callTool(name, args = {}) {
           notes,
         };
       }
-      const { links, pageTitle } = await browserSearchLinks(keyword, limit);
-      return { keyword, count: links.length, source: 'browser', links, searchPageTitle: pageTitle };
+      const { links, notes, pageTitle } = await browserSearchLinks(
+        keyword,
+        limit,
+        ['general', 'popular', 'latest'].includes(args.sort) ? args.sort : 'general',
+      );
+      return { keyword, count: links.length, source: 'browser', links, notes, searchPageTitle: pageTitle };
     }
     case 'xhs_hot': {
       if (!useBackendApi()) {
@@ -1317,7 +1387,11 @@ async function callTool(name, args = {}) {
           saveToXiaolanshu: args.saveToXiaolanshu === true,
         });
       }
-      const { links, pageTitle: searchTitle } = await browserSearchLinks(keyword, limit);
+      const { links, pageTitle: searchTitle } = await browserSearchLinks(
+        keyword,
+        limit,
+        ['general', 'popular', 'latest'].includes(args.sort) ? args.sort : 'general',
+      );
       const payload = { title: searchTitle };
       if (links.length === 0) {
         return { keyword, collected: 0, notes: [], errors: [{ url: payload?.title || '', error: 'No note links found on search page (login wall or layout change).' }] };
@@ -1462,19 +1536,34 @@ rl.on('line', (line) => {
 
 async function shutdownBrowser() {
   const proc = browser.process;
+  const client = browser.client;
   browser.process = null;
   browser.client = null;
   browser.sessionId = null;
   browser.launchPromise = null;
-  if (!proc) return;
-  // Graceful first: SIGKILL leaves the profile in a "crashed" state and
-  // Chrome greets the next launch with a Restore-pages bubble.
+  // Ask Chrome to close itself over CDP first: that flushes cookies and
+  // session state cleanly. SIGKILLing mid-flush is what kept destroying
+  // the persisted login session during testing (and leaves a
+  // Restore-pages bubble on next launch).
+  if (client) {
+    try {
+      await Promise.race([
+        client.send('Browser.close'),
+        sleep(3000),
+      ]);
+    } catch {}
+  }
+  if (proc) {
+    try {
+      proc.kill('SIGTERM');
+    } catch {}
+    await sleep(4000);
+    try {
+      proc.kill('SIGKILL');
+    } catch {}
+  }
   try {
-    proc.kill('SIGTERM');
-  } catch {}
-  await sleep(1500);
-  try {
-    proc.kill('SIGKILL');
+    client?.close();
   } catch {}
 }
 rl.on('close', () => {
