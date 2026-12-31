@@ -2,8 +2,89 @@
 @tailwind components;
 @tailwind utilities;
 
+/* The Company of Yuán type system, bundled locally (no runtime CDN):
+   DM Sans for UI text, Instrument Serif for display headings,
+   DM Mono for micro-labels. CJK falls back to platform serif/sans. */
+@font-face {
+  font-family: 'DM Sans';
+  src: url('/fonts/DMSans-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'DM Sans';
+  src: url('/fonts/DMSans-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'DM Sans';
+  src: url('/fonts/DMSans-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'DM Mono';
+  src: url('/fonts/DMMono-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'DM Mono';
+  src: url('/fonts/DMMono-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Instrument Serif';
+  src: url('/fonts/InstrumentSerif-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Instrument Serif';
+  src: url('/fonts/InstrumentSerif-400-italic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+::selection {
+  background: #d9f35f;
+  color: #050505;
+}
+
+h1, h2, h3 {
+  font-family: 'Instrument Serif', 'Songti SC', 'STSong', 'Noto Serif CJK SC', Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+[class*='tracking-widest'] {
+  font-family: 'DM Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+/* Knowledge card titles use the display serif (editorial, not app-bold). */
+.knowledge-card-title {
+  font-family: 'Instrument Serif', 'Songti SC', 'STSong', 'Noto Serif CJK SC', Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+/* Personal fork: founder-sponsor upsell is removed from the shell. */
+[data-brand='xiaolanshu'] .app-founder-sponsor-button,
+[data-brand='xiaolanshu'] .app-founder-sponsor-backdrop {
+  display: none !important;
+}
+
 :root {
-  font-family: 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', 'Segoe UI', Inter, system-ui, sans-serif;
+  font-family: 'DM Sans', 'PingFang SC', 'Noto Sans SC', 'Segoe UI', system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.45;
   font-weight: 400;

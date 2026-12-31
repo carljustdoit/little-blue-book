@@ -40,8 +40,9 @@ export default {
         }
       },
       fontFamily: {
-        sans: ['"SF Pro Text"', '"PingFang SC"', '"Noto Sans SC"', '"Segoe UI"', 'Inter', 'system-ui', 'sans-serif'],
-        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'Liberation Mono', 'Courier New', 'monospace'],
+        sans: ['"DM Sans"', '"PingFang SC"', '"Noto Sans SC"', '"Segoe UI"', 'system-ui', 'sans-serif'],
+        serif: ['"Instrument Serif"', '"Songti SC"', '"STSong"', '"Noto Serif CJK SC"', 'Georgia', 'serif'],
+        mono: ['"DM Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'Liberation Mono', 'Courier New', 'monospace'],
       }
     }
   },

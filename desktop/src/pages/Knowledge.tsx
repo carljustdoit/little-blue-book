@@ -1556,45 +1556,9 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
         }
     };
 
-    const getKnowledgeKindBadgeClass = (kind: KnowledgeCardItem['kind']) => {
-        switch (kind) {
-            case 'xhs-image':
-                return 'bg-rose-500/90 text-white';
-            case 'xhs-video':
-                return 'bg-red-500/90 text-white';
-            case 'xhs-blogger':
-                return 'bg-pink-600/90 text-white';
-            case 'xhs-comments':
-                return 'bg-rose-400/90 text-white';
-            case 'douyin-video':
-                return 'bg-neutral-900 text-white';
-            case 'bilibili':
-                return 'bg-sky-500/90 text-white';
-            case 'kuaishou':
-                return 'bg-orange-500/90 text-white';
-            case 'tiktok':
-                return 'bg-neutral-900 text-white';
-            case 'reddit':
-                return 'bg-orange-600/90 text-white';
-            case 'x':
-                return 'bg-slate-900 text-white';
-            case 'instagram':
-                return 'bg-fuchsia-600/90 text-white';
-            case 'link-article':
-                return 'bg-sky-500/90 text-white';
-            case 'wechat-article':
-                return 'bg-emerald-500/90 text-white';
-            case 'zhihu-answer':
-                return 'bg-blue-500/90 text-white';
-            case 'zhihu-article':
-                return 'bg-blue-500/90 text-white';
-            case 'youtube':
-                return 'bg-red-600/90 text-white';
-            case 'docs':
-                return 'bg-emerald-500/90 text-white';
-            default:
-                return 'bg-surface-tertiary text-text-primary';
-        }
+    const getKnowledgeKindBadgeClass = (_kind: KnowledgeCardItem['kind']) => {
+        // Editorial neutral chip for every kind (no rainbow platform colors).
+        return 'bg-[rgb(var(--color-text-primary)/0.85)] text-[rgb(var(--color-background))] backdrop-blur-md';
     };
 
     const renderNoteBody = (note: Note) => {
@@ -2946,7 +2910,7 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                             )}
                                             {!isTextArticleCard && (
                                                 <div className="p-4">
-                                                    <div className="text-[14px] font-extrabold text-text-primary line-clamp-2 leading-tight tracking-tight group-hover:text-accent-primary transition-colors">{note.title}</div>
+                                                    <div className="knowledge-card-title text-[15px] font-extrabold text-text-primary line-clamp-2 leading-tight tracking-tight group-hover:text-accent-primary transition-colors">{note.title}</div>
                                                     {noteMetaRow}
                                                 </div>
                                             )}
