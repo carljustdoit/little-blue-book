@@ -40,8 +40,8 @@ export default {
         }
       },
       fontFamily: {
-        sans: ['"DM Sans"', '"PingFang SC"', '"Noto Sans SC"', '"Segoe UI"', 'system-ui', 'sans-serif'],
-        serif: ['"Instrument Serif"', '"Songti SC"', '"STSong"', '"Noto Serif CJK SC"', 'Georgia', 'serif'],
+        sans: ['"DM Sans"', '"Noto Sans SC"', '"PingFang SC"', '"Segoe UI"', 'system-ui', 'sans-serif'],
+        serif: ['"Instrument Serif"', '"Noto Serif SC"', '"Songti SC"', '"STSong"', 'Georgia', 'serif'],
         mono: ['"DM Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'Liberation Mono', 'Courier New', 'monospace'],
       }
     }

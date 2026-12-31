@@ -41,6 +41,20 @@
   font-display: swap;
 }
 @font-face {
+  font-family: 'Noto Serif SC';
+  src: url('/fonts/NotoSerifSC-VF.woff2') format('woff2');
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans SC';
+  src: url('/fonts/NotoSansSC-VF.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
   font-family: 'Instrument Serif';
   src: url('/fonts/InstrumentSerif-400.woff2') format('woff2');
   font-weight: 400;
@@ -61,7 +75,7 @@
 }
 
 h1, h2, h3 {
-  font-family: 'Instrument Serif', 'Songti SC', 'STSong', 'Noto Serif CJK SC', Georgia, serif;
+  font-family: 'Instrument Serif', 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif;
   font-weight: 400;
   letter-spacing: -0.02em;
 }
@@ -72,8 +86,8 @@ h1, h2, h3 {
 
 /* Knowledge card titles use the display serif (editorial, not app-bold). */
 .knowledge-card-title {
-  font-family: 'Instrument Serif', 'Songti SC', 'STSong', 'Noto Serif CJK SC', Georgia, serif;
-  font-weight: 400;
+  font-family: 'Instrument Serif', 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  font-weight: 600;
   letter-spacing: -0.01em;
 }
 
@@ -84,7 +98,7 @@ h1, h2, h3 {
 }
 
 :root {
-  font-family: 'DM Sans', 'PingFang SC', 'Noto Sans SC', 'Segoe UI', system-ui, sans-serif;
+  font-family: 'DM Sans', 'Noto Sans SC', 'PingFang SC', 'Segoe UI', system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.45;
   font-weight: 400;
