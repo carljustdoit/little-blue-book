@@ -55,6 +55,20 @@
   font-display: swap;
 }
 @font-face {
+  font-family: 'Cinzel';
+  src: url('/fonts/Cinzel-VF.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'YuanFandol';
+  src: url('/fonts/YuanFandol.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
   font-family: 'Instrument Serif';
   src: url('/fonts/InstrumentSerif-400.woff2') format('woff2');
   font-weight: 400;
@@ -75,7 +89,7 @@
 }
 
 h1, h2, h3 {
-  font-family: 'Instrument Serif', 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  font-family: 'Cinzel', 'YuanFandol', 'Noto Serif SC', 'Songti SC', Georgia, serif;
   font-weight: 400;
   letter-spacing: -0.02em;
 }
@@ -86,7 +100,7 @@ h1, h2, h3 {
 
 /* Knowledge card titles use the display serif (editorial, not app-bold). */
 .knowledge-card-title {
-  font-family: 'Instrument Serif', 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  font-family: 'Cinzel', 'YuanFandol', 'Noto Serif SC', 'Songti SC', Georgia, serif;
   font-weight: 600;
   letter-spacing: -0.01em;
 }

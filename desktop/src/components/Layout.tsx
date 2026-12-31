@@ -47,7 +47,7 @@ type SidebarNavItem = {
 const NAV_ITEMS: SidebarNavItem[] = [
   { key: 'new-chat', view: 'redclaw', labelKey: 'nav.newChat', icon: Edit, redclawAction: 'new', primary: true },
   { key: 'search', view: 'knowledge', labelKey: 'nav.search', icon: BookOpenText, primary: true },
-  { key: 'automation', view: 'automation', labelKey: 'nav.automation', icon: Clock3, primary: true },
+  // Personal fork: Automation nav entry removed (scheduled agent jobs are unused without a configured model).
   { key: 'skills', view: 'skills', labelKey: 'nav.skills', icon: Puzzle, primary: true },
   // Personal research fork: Free creation (generation-studio) and Wander
   // are hidden from the sidebar to keep the daily path short. The pages

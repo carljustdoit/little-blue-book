@@ -328,9 +328,8 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
 
     const embeddedUsesSingleColumn = isEmbedded && embeddedViewportWidth > 0 && embeddedViewportWidth < 640;
     const embeddedUsesCompactCard = isEmbedded && embeddedViewportWidth > 0 && embeddedViewportWidth < 420;
-    const knowledgeColumnsClass = isEmbedded
-        ? (embeddedUsesSingleColumn ? 'columns-1' : 'columns-2')
-        : 'columns-3 md:columns-4 xl:columns-5 2xl:columns-6';
+    // Personal fork: editorial list rows instead of masonry image grid.
+    const knowledgeColumnsClass = 'flex flex-col divide-y divide-border';
 
     // 功能开关
     const vectorRecommendationEnabled = useFeatureFlag('vectorRecommendation');
@@ -1063,13 +1062,6 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
         observer.observe(trigger);
         return () => observer.disconnect();
     }, [hasMoreRenderedItems, isLoadingMore, loadMoreKnowledge, nextCursor, visibleKnowledgeItems.length]);
-
-    const resolveCoverAspectClass = (kind: KnowledgeCardItem['kind']) => {
-        if (kind === 'link-article' || kind === 'wechat-article' || kind === 'zhihu-answer' || kind === 'zhihu-article') {
-            return 'aspect-[4/3]';
-        }
-        return 'aspect-[3/4]';
-    };
 
     const handleAllTagsClick = useCallback(() => {
         if (selectedTag) {
@@ -2709,8 +2701,8 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                                     }
                                                 }}
                                                 className={clsx(
-                                                    'relative mb-3 break-inside-avoid rounded-lg border bg-white shadow-sm p-4 transition-all',
-                                                    isSelected ? 'border-accent-primary ring-2 ring-accent-primary/15' : 'border-black/[0.04]'
+                                                    'relative px-4 py-3 transition-colors hover:bg-surface-secondary/50',
+                                                    isSelected ? 'bg-surface-secondary/70 shadow-[inset_2px_0_0_0_rgb(var(--color-accent-primary))]' : ''
                                                 )}
                                             >
                                                 {selectionButton}
@@ -2835,34 +2827,29 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                             key={item.id}
                                             onClick={() => void openNoteDetail(note)}
                                             className={clsx(
-                                                'relative mb-4 break-inside-avoid w-full text-left bg-white border rounded-lg shadow-sm transition-all duration-300',
-                                                isSelected ? 'border-accent-primary ring-2 ring-accent-primary/15' : 'border-black/[0.04]',
-                                                isTextArticleCard ? 'overflow-visible p-5' : 'overflow-hidden'
+                                                'group relative flex w-full text-left transition-colors hover:bg-surface-secondary/50',
+                                                isSelected ? 'bg-surface-secondary/70 shadow-[inset_2px_0_0_0_rgb(var(--color-accent-primary))]' : ''
                                             )}
                                         >
                                             {selectionButton}
                                             {isTextArticleCard ? (
-                                                <div className="min-w-0">
+                                                <div className="min-w-0 flex-1 px-4 py-3">
                                                     <div className="mb-2 flex items-center gap-2">
                                                         <span className={clsx('shrink-0 text-[9px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg shadow-sm border border-black/[0.02]', getKnowledgeKindBadgeClass(item.kind))}>
                                                             {getKnowledgeKindLabel(item.kind)}
                                                         </span>
                                                     </div>
                                                     <div className={clsx(
-                                                        'font-extrabold text-text-primary tracking-tight group-hover:text-accent-primary transition-colors',
+                                                        'knowledge-card-title font-extrabold text-text-primary tracking-tight group-hover:text-accent-primary transition-colors',
                                                         embeddedUsesCompactCard ? 'text-[14px] line-clamp-4' : 'text-[15px] line-clamp-3',
                                                     )}>
                                                         {note.title}
                                                     </div>
+                                                    {note.excerpt ? <p className="mt-1 line-clamp-2 text-xs leading-5 text-text-secondary">{note.excerpt}</p> : null}
                                                     {noteMetaRow}
                                                 </div>
                                             ) : coverImage ? (
-                                                <div
-                                                    className={clsx(
-                                                        'relative w-full bg-black/[0.02] overflow-hidden',
-                                                        resolveCoverAspectClass(item.kind)
-                                                    )}
-                                                >
+                                                <div className="relative h-[92px] w-[124px] shrink-0 overflow-hidden bg-surface-secondary">
                                                     <span className={clsx('absolute top-3 right-3 z-10 text-[9px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg shadow-sm backdrop-blur-md border border-white/20', getKnowledgeKindBadgeClass(item.kind))}>
                                                         {getKnowledgeKindLabel(item.kind)}
                                                     </span>
@@ -2881,7 +2868,7 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                                     )}
                                                 </div>
                                             ) : note.video ? (
-                                                <div className="relative w-full aspect-[3/4] bg-black/[0.02] overflow-hidden flex items-center justify-center">
+                                                <div className="relative flex h-[92px] w-[124px] shrink-0 items-center justify-center overflow-hidden bg-surface-secondary">
                                                     <span className={clsx('absolute top-3 right-3 z-10 text-[9px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg shadow-sm backdrop-blur-md border border-white/20', getKnowledgeKindBadgeClass(item.kind))}>
                                                         {getKnowledgeKindLabel(item.kind)}
                                                     </span>
@@ -2899,12 +2886,7 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                                     </div>
                                                 </div>
                                             ) : (
-                                                <div
-                                                    className={clsx(
-                                                        'relative bg-black/[0.02] flex items-center justify-center text-text-tertiary',
-                                                        (item.kind === 'link-article' || item.kind === 'wechat-article' || item.kind === 'zhihu-answer' || item.kind === 'zhihu-article') ? 'aspect-[4/2.6]' : 'aspect-[3/4]'
-                                                    )}
-                                                >
+                                                <div className="relative flex h-[92px] w-[124px] shrink-0 items-center justify-center bg-surface-secondary text-text-tertiary">
                                                     <span className={clsx('absolute top-3 right-3 z-10 text-[9px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg shadow-sm backdrop-blur-md border border-white/20', getKnowledgeKindBadgeClass(item.kind))}>
                                                         {getKnowledgeKindLabel(item.kind)}
                                                     </span>
@@ -2912,8 +2894,9 @@ export function Knowledge({ onNavigateToRedClaw, isEmbedded = false, isActive = 
                                                 </div>
                                             )}
                                             {!isTextArticleCard && (
-                                                <div className="p-4">
+                                                <div className="min-w-0 flex-1 px-4 py-3">
                                                     <div className="knowledge-card-title text-[15px] font-extrabold text-text-primary line-clamp-2 leading-tight tracking-tight group-hover:text-accent-primary transition-colors">{note.title}</div>
+                                                    {note.excerpt ? <p className="mt-1 line-clamp-2 text-xs leading-5 text-text-secondary">{note.excerpt}</p> : null}
                                                     {noteMetaRow}
                                                 </div>
                                             )}

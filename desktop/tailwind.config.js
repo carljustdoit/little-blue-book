@@ -41,7 +41,7 @@ export default {
       },
       fontFamily: {
         sans: ['"DM Sans"', '"Noto Sans SC"', '"PingFang SC"', '"Segoe UI"', 'system-ui', 'sans-serif'],
-        serif: ['"Instrument Serif"', '"Noto Serif SC"', '"Songti SC"', '"STSong"', 'Georgia', 'serif'],
+        serif: ['"Cinzel"', '"YuanFandol"', '"Noto Serif SC"', '"Songti SC"', 'Georgia', 'serif'],
         mono: ['"DM Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'Liberation Mono', 'Courier New', 'monospace'],
       }
     }
