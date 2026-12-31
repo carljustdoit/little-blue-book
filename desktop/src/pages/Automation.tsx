@@ -258,6 +258,65 @@ function summarizeCandidate(
   };
 }
 
+type CommentCategory = '追问' | '行动' | '反驳' | '补充' | '情绪' | '作者' | '其他';
+
+const COMMENT_CATEGORIES: CommentCategory[] = ['追问', '行动', '反驳', '补充', '情绪', '作者', '其他'];
+
+// Local heuristic classifier for collected comments (no model): demand
+// categories follow the xhs-comment-insight taxonomy. Counts are a
+// rough signal, labeled as such in the UI.
+function classifyComment(text: string, isNoteAuthor: boolean): CommentCategory {
+  if (isNoteAuthor) return '作者';
+  const value = String(text || '');
+  if (/(求|想要|链接|教程|怎么买|在哪买|多少钱|蹲|上链接|哪里买)/.test(value)) return '行动';
+  if (/[?？]/.test(value) || /(怎么|为什么|哪里|哪儿|能不能|有没有|是不是|会不会|多少)/.test(value)) return '追问';
+  if (/(不对|错了|胡说|质疑|凭什么|真的假的|假的|骗人|误导)/.test(value)) return '反驳';
+  if (/(补充|亲测|实测|试过|我家|我们这|坐标|经验分享)/.test(value)) return '补充';
+  if (/(喜欢|爱了|太美|好美|讨厌|无语|羡慕|焦虑|emo)/i.test(value) || /\p{Extended_Pictographic}/u.test(value)) return '情绪';
+  return '其他';
+}
+
+function medianOf(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+}
+
+// Xiaohongshu note ids embed the publish timestamp in their first 8 hex
+// digits; every other item falls back to its ingest (createdAt) date.
+function itemPublishDate(item: KnowledgeCatalogSummary): { date: Date; source: 'publish' | 'ingest' } | null {
+  const hex = String(item.itemId || '').toLowerCase().match(/[0-9a-f]{16,}/)?.[0] || '';
+  if (hex.length >= 8) {
+    const seconds = parseInt(hex.slice(0, 8), 16);
+    const date = new Date(seconds * 1000);
+    if (Number.isFinite(date.getTime()) && seconds > 1356931200 && date.getTime() <= Date.now() + 86400000) {
+      return { date, source: 'publish' };
+    }
+  }
+  const raw = String(item.createdAt || '').trim();
+  const numeric = /^\d+$/.test(raw) ? Number(raw) : NaN;
+  const date = Number.isFinite(numeric) ? new Date(numeric < 100000000000 ? numeric * 1000 : numeric) : new Date(raw);
+  return Number.isFinite(date.getTime()) ? { date, source: 'ingest' } : null;
+}
+
+function formatMonth(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+interface TagStat {
+  tag: string;
+  noteCount: number;
+  likesMedian: number;
+  collectsMedian: number;
+  commentsMedian: number;
+  dateFrom: Date | null;
+  dateTo: Date | null;
+  dateSource: 'publish' | 'ingest';
+  semantic: Record<CommentCategory, number>;
+  semanticTotal: number;
+}
+
 function expandDirections(
   items: KnowledgeCatalogSummary[],
   seed: string,
@@ -339,6 +398,7 @@ export function Automation({ isActive }: AutomationProps) {
   });
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const [collectingTerm, setCollectingTerm] = useState<string | null>(null);
+  const [semanticByItem, setSemanticByItem] = useState<Record<string, Record<CommentCategory, number>>>({});
   const initialCollectPrefs = useMemo(loadCollectPrefs, []);
   const [collectLimit, setCollectLimit] = useState(initialCollectPrefs.limit);
   const [collectSort, setCollectSort] = useState<CollectSort>(initialCollectPrefs.sort);
@@ -375,14 +435,99 @@ export function Automation({ isActive }: AutomationProps) {
     }
   }, []);
 
+  const loadCommentSemantics = useCallback(async (items: KnowledgeCatalogSummary[]) => {
+    const targets = items.slice(0, 120);
+    const results: Record<string, Record<CommentCategory, number>> = {};
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < targets.length) {
+        const item = targets[cursor];
+        cursor += 1;
+        try {
+          const detail = (await (window.ipcRenderer.knowledge.getItemDetail as (
+            args: unknown,
+          ) => Promise<Record<string, unknown> | null>)({
+            itemId: item.itemId,
+            kind: item.kind || 'redbook-note',
+          })) as Record<string, unknown> | null;
+          const holder = (detail?.item as Record<string, unknown> | undefined) || detail || {};
+          const snapshot = (holder.xhsComments || {}) as { comments?: unknown[] };
+          const comments = Array.isArray(snapshot.comments) ? snapshot.comments : [];
+          if (comments.length === 0) continue;
+          const counts = Object.fromEntries(COMMENT_CATEGORIES.map((category) => [category, 0])) as Record<CommentCategory, number>;
+          for (const entry of comments as Array<Record<string, unknown>>) {
+            const content = (entry.content || {}) as { text?: string };
+            const author = (entry.author || {}) as { isNoteAuthor?: boolean };
+            counts[classifyComment(content.text || '', author.isNoteAuthor === true)] += 1;
+          }
+          results[item.itemId] = counts;
+        } catch {
+          // semantics are best-effort; missing detail just means no counts
+        }
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    setSemanticByItem((prev) => ({ ...prev, ...results }));
+  }, []);
+
   useEffect(() => {
     if (isActive) void loadCorpus();
   }, [isActive, loadCorpus]);
+
+  useEffect(() => {
+    if (isActive && corpus.length > 0) void loadCommentSemantics(corpus);
+    // corpus identity changes on each load; semantic cache merges by itemId
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive, corpus]);
 
   const candidates = useMemo(
     () => (activeSeed ? expandDirections(corpus, activeSeed, profile.exclude) : []),
     [corpus, activeSeed, profile.exclude],
   );
+
+  const tagStats = useMemo<TagStat[]>(() => {
+    if (corpus.length === 0) return [];
+    const byTag = new Map<string, KnowledgeCatalogSummary[]>();
+    for (const item of corpus) {
+      for (const tag of new Set((item.tags || []).map((value) => String(value || '').trim()).filter(Boolean))) {
+        const list = byTag.get(tag) || [];
+        list.push(item);
+        byTag.set(tag, list);
+      }
+    }
+    const maxTagFrequency = Math.max(1, Math.floor(corpus.length * 0.5));
+    const stats: TagStat[] = [];
+    for (const [tag, items] of byTag.entries()) {
+      if (items.length > maxTagFrequency) continue;
+      if (termMatchesAny(tag, profile.exclude)) continue;
+      const dates = items
+        .map((item) => itemPublishDate(item))
+        .filter((entry): entry is { date: Date; source: 'publish' | 'ingest' } => Boolean(entry));
+      const publishCount = dates.filter((entry) => entry.source === 'publish').length;
+      const sortedDates = dates.map((entry) => entry.date).sort((a, b) => a.getTime() - b.getTime());
+      const semantic = Object.fromEntries(COMMENT_CATEGORIES.map((category) => [category, 0])) as Record<CommentCategory, number>;
+      for (const item of items) {
+        const counts = semanticByItem[item.itemId];
+        if (!counts) continue;
+        for (const category of COMMENT_CATEGORIES) semantic[category] += counts[category] || 0;
+      }
+      stats.push({
+        tag,
+        noteCount: items.length,
+        likesMedian: medianOf(items.map((item) => item.likes || 0)),
+        collectsMedian: medianOf(items.map((item) => item.collects || 0)),
+        commentsMedian: medianOf(items.map((item) => item.commentsCount || 0)),
+        dateFrom: sortedDates[0] || null,
+        dateTo: sortedDates[sortedDates.length - 1] || null,
+        dateSource: publishCount >= Math.ceil(items.length / 2) ? 'publish' : 'ingest',
+        semantic,
+        semanticTotal: COMMENT_CATEGORIES.reduce((sum, category) => sum + semantic[category], 0),
+      });
+    }
+    return stats
+      .sort((a, b) => (b.noteCount - a.noteCount) || (b.likesMedian - a.likesMedian))
+      .slice(0, 12);
+  }, [corpus, profile.exclude, semanticByItem]);
 
   const peerTerms = useMemo(
     () => new Set(profile.peers.map((term) => term.trim().toLowerCase())),
@@ -648,6 +793,53 @@ export function Automation({ isActive }: AutomationProps) {
             ))}
           </div>
         </section>
+
+        {tagStats.length > 0 ? (
+          <section className="mt-8">
+            <div className="flex items-center justify-between border-b border-divider pb-3">
+              <h2 className="text-base text-text-primary">标签</h2>
+              <span className="text-[11px] uppercase tracking-[0.16em] text-text-tertiary">共 {formatCount(corpusTotal)} 篇</span>
+            </div>
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {tagStats.map((stat) => {
+                const topSemantic = COMMENT_CATEGORIES
+                  .map((category) => ({ category, count: stat.semantic[category] }))
+                  .filter((entry) => entry.count > 0)
+                  .sort((a, b) => b.count - a.count)
+                  .slice(0, 4);
+                const dateRange = stat.dateFrom && stat.dateTo
+                  ? `${formatMonth(stat.dateFrom)}–${formatMonth(stat.dateTo)}${stat.dateFrom.getTime() === stat.dateTo.getTime() ? '' : ''} · ${stat.dateSource === 'publish' ? '发帖' : '入库'}`
+                  : '';
+                return (
+                  <article key={stat.tag} className="rounded-xl border border-border bg-surface-primary p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => handleExpandPillar(stat.tag)}
+                        className="display-serif-title min-w-0 truncate text-left text-base text-text-primary transition-colors hover:text-accent-primary"
+                      >
+                        {stat.tag}
+                      </button>
+                      <span className="shrink-0 text-xs text-text-secondary">{stat.noteCount} 篇</span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-secondary">
+                      {dateRange ? <span>{dateRange}</span> : null}
+                      <span>赞 {formatCount(stat.likesMedian)}</span>
+                      <span>藏 {formatCount(stat.collectsMedian)}</span>
+                      <span>评 {formatCount(stat.commentsMedian)}</span>
+                    </div>
+                    <p className="mt-2 truncate text-xs text-text-tertiary">
+                      评论 {stat.semanticTotal}
+                      {topSemantic.length > 0
+                        ? ` · ${topSemantic.map((entry) => `${entry.category} ${entry.count}`).join(' · ')}`
+                        : ''}
+                    </p>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
 
         {activeSeed ? (
           <section className="mt-8">
